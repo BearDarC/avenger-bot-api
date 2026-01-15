@@ -1,0 +1,42 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+
+class HeroModel extends Model
+{
+    use HasFactory;
+
+    public static function getHeroById(int $id)
+    {
+        return DB::table('bot_hero_list')->where('id', $id)->first();
+    }
+
+    public static function getHeroByName(string $name)
+    {
+        return DB::table('bot_hero_list')->where('id', $name)->first();
+    }
+
+    public static function getHeroes(): array
+    {
+        return DB::table('bot_hero_list')->get()->toArray();
+    }
+
+    public static function addHero(string $name)
+    {
+        DB::table('bot_hero_list')->insert(['name' => $name]);
+    }
+
+    public static function editHero(int $id, string $name)
+    {
+        DB::table('bot_hero_list')->where('id', $id)->update(['name' => $name]);
+    }
+
+    public static function deleteHero(int $id)
+    {
+        DB::table('bot_hero_list')->where('id', $id)->delete();
+    }
+}

@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\LineBotApiController;
+use App\Http\Controllers\Front\HeroApiController;
 
 /*
 |--------------------------------------------------------------------------
@@ -21,3 +22,5 @@ use App\Http\Controllers\LineBotApiController;
 
 Route::post('/line', [LineBotApiController::class, 'webhook']);
 Route::get('/info', [LineBotApiController::class, 'info']);
+
+Route::apiResource('heroes', HeroApiController::class);
