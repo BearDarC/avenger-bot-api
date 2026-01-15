@@ -1,4 +1,5 @@
 import _ from 'lodash';
+
 window._ = _;
 
 /**
@@ -8,14 +9,16 @@ window._ = _;
  */
 
 import axios from 'axios';
+
 window.axios = axios;
 
 window.axios.defaults.headers.common['X-Requested-With'] = 'XMLHttpRequest';
 
 // 自動設定 Base URL
 const apiBaseUrl = document.querySelector('meta[name="api-base-url"]');
-if (apiBaseUrl) {
-    window.axios.defaults.baseURL = apiBaseUrl.content;
+if (apiBaseUrl)
+{
+    window.axios.defaults.baseURL = apiBaseUrl.content.replace('http://', 'https://');
 }
 
 /**
