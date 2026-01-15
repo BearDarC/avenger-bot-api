@@ -12,6 +12,12 @@ window.axios = axios;
 
 window.axios.defaults.headers.common['X-Requested-With'] = 'XMLHttpRequest';
 
+// 自動設定 Base URL
+const apiBaseUrl = document.querySelector('meta[name="api-base-url"]');
+if (apiBaseUrl) {
+    window.axios.defaults.baseURL = apiBaseUrl.content;
+}
+
 /**
  * Echo exposes an expressive API for subscribing to channels and listening
  * for events that are broadcast by Laravel. Echo and event broadcasting
