@@ -8,6 +8,16 @@ use Illuminate\Routing\Controller as BaseController;
 
 class HeroApiController extends BaseController
 {
+    private function checkToken(Request $request)
+    {
+        $serverToken = env('LINEBOT_ADMIN_SECRET');
+        $clientToken = $request->header('X-Admin-Token');
+        if ($clientToken !== $serverToken)
+        {
+            abort(403, '密碼錯誤，無權限操作');
+        }
+    }
+
     public function index()
     {
         return HeroModel::getHeroes();
@@ -15,6 +25,8 @@ class HeroApiController extends BaseController
 
     public function store(Request $request)
     {
+        $this->checkToken($request);
+
         $request->validate([
             'name' => 'required|string|max:10',
         ]);
@@ -35,6 +47,8 @@ class HeroApiController extends BaseController
 
     public function update(Request $request, $id)
     {
+        $this->checkToken($request);
+
         $request->validate([
             'name' => 'required|string|max:10',
         ]);
@@ -53,8 +67,10 @@ class HeroApiController extends BaseController
         return response()->json(['message' => $message]);
     }
 
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
+        $this->checkToken($request);
+
         $hero = HeroModel::getHeroById($id);
 
         if ($hero)

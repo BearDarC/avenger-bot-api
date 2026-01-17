@@ -15,11 +15,30 @@ window.axios = axios;
 window.axios.defaults.headers.common['X-Requested-With'] = 'XMLHttpRequest';
 
 // 自動設定 Base URL
-const apiBaseUrl = document.querySelector('meta[name="api-base-url"]');
-if (apiBaseUrl)
+const apiBaseUrlMeta = document.querySelector('meta[name="api-base-url"]');
+const appEnvMeta = document.querySelector('meta[name="app-env"]');
+const appEnv = appEnvMeta ? appEnvMeta.content : 'local';
+
+if (apiBaseUrlMeta)
 {
-    window.axios.defaults.baseURL = apiBaseUrl.content.replace('http://', 'https://');
+    let baseUrl = apiBaseUrlMeta.content;
+
+    if (appEnv === 'production')
+    {
+        baseUrl = baseUrl.replace('http://', 'https://');
+    }
+
+    window.axios.defaults.baseURL = baseUrl;
 }
+
+window.axios.interceptors.request.use(function (config) {
+    const token = localStorage.getItem('adminToken');
+    if (token)
+    {
+        config.headers['X-Admin-Token'] = token;
+    }
+    return config;
+});
 
 /**
  * Echo exposes an expressive API for subscribing to channels and listening
