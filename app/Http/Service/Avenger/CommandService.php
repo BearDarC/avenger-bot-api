@@ -159,8 +159,6 @@ class CommandService
                     $key = array_rand($url);
                     $url = $url[$key];
                     DB::table('bot_user_select_hero')->where('user_id', $user_id)->update(['image_id' => $key]);
-                    \Log::info(json_encode($lineEventsRequestData));
-                    \Log::info(json_encode($url));
                     $this->sendImgMsg($lineEventsRequestData, $url, $this->quickReply_1);
                     break;
                 case '忘記':

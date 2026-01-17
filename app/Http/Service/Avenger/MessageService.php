@@ -62,6 +62,8 @@ class MessageService
             ],
         ];
 
+        \Log::info(json_encode($body));
+
         $this->client->request(
             'POST',
             ($this->address . '/reply'),
