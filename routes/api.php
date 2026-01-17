@@ -24,3 +24,4 @@ Route::post('/line', [LineBotApiController::class, 'webhook']);
 Route::get('/info', [LineBotApiController::class, 'info']);
 
 Route::apiResource('heroes', HeroApiController::class);
+Route::post('/heroes/uploadImage/{id}', [HeroApiController::class, 'uploadImage']);

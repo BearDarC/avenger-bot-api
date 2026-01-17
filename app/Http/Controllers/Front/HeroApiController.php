@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Front;
 use App\Models\HeroModel;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller as BaseController;
+use Illuminate\Support\Facades\Storage;
 
 class HeroApiController extends BaseController
 {
@@ -84,5 +85,29 @@ class HeroApiController extends BaseController
         }
 
         return response()->json(['message' => $message]);
+    }
+
+    public function uploadImage(Request $request, $id)
+    {
+        $this->checkToken($request); // 驗證管理員 Token
+
+        if ($request->hasFile('image'))
+        {
+            $file    = $request->file('image');
+
+            $content = file_get_contents($file->getRealPath());
+            $uuid = uniqid();
+
+            Storage::put('/UploadPhoto/' . $uuid . '.jpg', $content);
+            $md5   = md5_file(storage_path('app/UploadPhoto/') . $uuid . '.jpg');
+
+            Storage::move('/UploadPhoto/' . $uuid . '.jpg', '/UploadPhoto/' . $md5 . '.jpg');
+            HeroModel::updateImage($id, $md5);
+            Storage::delete('/UploadPhoto/' . $uuid . '.jpg');
+
+            return response()->json(['message' => '圖片上傳成功', 'md5' => $md5]);
+        }
+
+        return response()->json(['message' => '未收到檔案'], 400);
     }
 }

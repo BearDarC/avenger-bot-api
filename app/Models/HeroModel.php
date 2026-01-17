@@ -25,18 +25,30 @@ class HeroModel extends Model
         return DB::table('bot_hero_list')->get()->toArray();
     }
 
-    public static function addHero(string $name)
+    public static function addHero(string $name): void
     {
         DB::table('bot_hero_list')->insert(['name' => $name]);
     }
 
-    public static function editHero(int $id, string $name)
+    public static function editHero(int $id, string $name): void
     {
         DB::table('bot_hero_list')->where('id', $id)->update(['name' => $name]);
     }
 
-    public static function deleteHero(int $id)
+    public static function deleteHero(int $id): void
     {
         DB::table('bot_hero_list')->where('id', $id)->delete();
+    }
+
+    public static function updateImage(int $id, string $md5): void
+    {
+        DB::table('bot_hero_image')->insert(
+            [
+                'hero_id' => $id,
+                'user_id' => 1,
+                'image'   => $md5,
+                'status'  => 'ADDED',
+            ]
+        );
     }
 }

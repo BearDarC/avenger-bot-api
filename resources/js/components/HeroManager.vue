@@ -58,6 +58,18 @@
              class="bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 relative group h-64 flex flex-col overflow-hidden transition-all hover:shadow-xl">
 
           <div v-if="isManageMode" class="absolute top-0 right-0 z-20 flex">
+            <button @click.stop="triggerUpload(hero.id)"
+                    class="bg-amber-500 hover:bg-amber-600 text-white w-10 h-10 flex items-center justify-center shadow-md transition-colors border-l border-b border-white/20"
+                    title="上傳圖片">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24"
+                   stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+              </svg>
+            </button>
+
             <button @click.stop="editHero(hero)"
                     class="bg-blue-600 hover:bg-blue-700 text-white w-10 h-10 flex items-center justify-center shadow-md transition-colors border-l border-b border-white/20"
                     title="編輯">
@@ -79,6 +91,10 @@
           </div>
 
           <div class="flex-grow bg-gray-200 dark:bg-gray-700 flex items-center justify-center overflow-hidden relative">
+            <img v-if="hero.md5 && !hero.imageError"
+                 :src="`/UploadPhoto/${hero.md5}`"
+                 @error="hero.imageError = true"
+                 class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"/>
             <span class="text-6xl text-gray-400 dark:text-gray-500 select-none font-bold opacity-30">
                 {{ hero.name ? hero.name.charAt(0).toUpperCase() : '?' }}
             </span>
@@ -91,6 +107,7 @@
         </div>
       </div>
     </div>
+    <input type="file" ref="fileInput" class="hidden" accept="image/*" @change="handleFileUpload"/>
   </div>
 </template>
 
@@ -104,6 +121,10 @@ const loading = ref(true);
 const isUpdating = ref(false);
 const isManageMode = ref(false);
 const adminToken = ref(localStorage.getItem('adminToken') || '');
+
+const fileInput = ref(null);
+const currentUploadId = ref(null);
+
 
 // 修改：接受 showOverlay 參數
 const fetchHeroes = async (showOverlay = false) => {
@@ -128,6 +149,50 @@ const fetchHeroes = async (showOverlay = false) => {
   {
     loading.value = false;
     isUpdating.value = false;
+  }
+};
+
+// 觸發檔案上傳視窗
+const triggerUpload = (heroId) => {
+  currentUploadId.value = heroId;
+  fileInput.value.click();
+};
+
+const handleFileUpload = async (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  const formData = new FormData();
+  formData.append('image', file);
+
+  try
+  {
+    Swal.fire({
+      title: '上傳中...',
+      allowOutsideClick:
+          false, didOpen: () => Swal.showLoading()
+    });
+
+    await axios.post(`/api/heroes/uploadImage/${currentUploadId.value}`, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+        'X-Admin-Token': adminToken.value
+      }
+    });
+
+    Swal.fire({
+      icon: 'success',
+      title: '上傳成功',
+      timer: 1000,
+      showConfirmButton: false
+    });
+    event.target.value = '';
+
+    fetchHeroes(true);
+  }
+  catch (error)
+  {
+    Swal.fire('上傳失敗', '檔案可能太大或權限不足', 'error');
   }
 };
 
@@ -213,6 +278,7 @@ const addHero = async () => {
       timer: 1000,
       showConfirmButton: false
     });
+
     fetchHeroes(true); // 觸發遮罩更新
   }
   catch (error)
@@ -252,6 +318,7 @@ const editHero = async (hero) => {
       timer: 1000,
       showConfirmButton: false
     });
+
     fetchHeroes(true); // 觸發遮罩更新
   }
   catch (error)
@@ -283,6 +350,7 @@ const deleteHero = (hero) => {
           timer: 1000,
           showConfirmButton: false
         });
+
         fetchHeroes(true); // 觸發遮罩更新
       }
       catch (error)
