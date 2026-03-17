@@ -134,18 +134,23 @@ class CommandService
         $command_tmp = explode(' ', $userMessage);
 
         $checkUserId = $lineEventsRequestData->getSource()['userId'];
-        if($checkUserId == 'U2795d85e0b067d443d2646d857a5cbc8')
+        if ($checkUserId == 'U2795d85e0b067d443d2646d857a5cbc8')
         {
-            $typoMap = DB::table('typo_list')->pluck('correct', 'wrong')->all();
-            $wrongWords = array_keys($typoMap);
-            $correctedText = '';
-            if(Str::contains($userMessage, $wrongWords))
+            $typoReplyMap   = DB::table('typo_reply')->get();
+            $typoMap        = DB::table('typo_list')->pluck('correct', 'wrong')->all();
+            $messagesToSend = [];
+            foreach ($typoMap as $wrong => $correct)
             {
-                $correctedText = strtr($userMessage, $typoMap);
+                if (Str::contains($userMessage, $wrong))
+                {
+                    $randomReply      = $typoReplyMap->random()->reply;
+                    $messagesToSend[] = "$randomReply $correct";
+                }
             }
 
-            $this->sendTextMsg($lineEventsRequestData, $correctedText);
-            return;
+            $finalMessages = array_slice($messagesToSend, 0, 5);
+
+            $this->sendTextMsg($lineEventsRequestData, $finalMessages);
         }
 
         $status = DB::table('bot_user_list')->where('userId', $channel)->value('status');
