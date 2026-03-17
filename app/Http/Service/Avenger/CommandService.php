@@ -499,21 +499,29 @@ class CommandService
 
                             //BOSS行動
                             //BOSS將近100次判定 攻擊 治療 防禦 發呆
-                            $boss_action = ['ATTACK', 'HEALTH', 'DEFENSE', 'DAZE'];
-                            $a           = range(0, rand(1, 100));
-                            $b           = range(0, rand(1, (100 - count($a))));
-                            $c           = range(0, rand(1, (100 - (count($a) + count($b)))));
-                            $d           = range(0, (100 - (count($a) + count($b) + count($c))));
-                            $ba_rand     = [$a, $b, $c, $d];
-                            shuffle($boss_action);
-                            shuffle($ba_rand);
-                            $ba_step = [];
-                            foreach ($boss_action as $k => $v)
+                            $boss_actions = ['ATTACK', 'HEALTH', 'DEFENSE', 'DAZE'];
+                            $func_a       = rand(1, 100);
+                            $func_b       = rand(1, 100 - $func_a);
+                            $func_c       = rand(1, 100 - $func_b);
+                            $func_d       = 100 - $func_a - $func_b - $func_c;
+
+                            $weights = [$func_a, $func_b, $func_c, $func_d];
+                            shuffle($weights);
+                            shuffle($boss_actions);
+                            $action_map = array_combine($boss_actions, $weights);
+
+                            $rand_num    = rand(1, 100);
+                            $current_sum = 0;
+                            $boss_action = 'DAZE'; // 預設
+                            foreach ($action_map as $action => $weight)
                             {
-                                $tmp     = array_fill_keys(range(0, $ba_rand[$k]), $v);
-                                $ba_step = array_merge($ba_step, $tmp);
+                                $current_sum += $weight;
+                                if ($rand_num <= $current_sum)
+                                {
+                                    $boss_action = $action;
+                                    break;
+                                }
                             }
-                            $boss_action = $ba_step[array_rand($ba_step)];
 
                             $boss_act_dmg    = 0;
                             $boss_act_health = 0;
