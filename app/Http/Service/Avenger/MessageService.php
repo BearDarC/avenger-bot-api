@@ -26,6 +26,8 @@ class MessageService
 
     public function replyTextMsg($msg, $text, $quickReply)
     {
+        $quoteToken = $msg->getMessage()['quoteToken'] ?? '';
+
         $body['replyToken'] = $msg->getReplyToken();
         if (!is_array($text)) $text = [$text];
         $cnt = count($text);
@@ -35,7 +37,13 @@ class MessageService
                 'type' => 'text',
                 'text' => $v,
             ];
-            if ($cnt == $k + 1) $body['messages'][$k]['quickReply'] = $this->quickReply($quickReply);
+
+            if ($quoteToken) $body['messages'][$k]['quoteToken'] = $quoteToken;
+
+            if ($quickReply)
+            {
+                if ($cnt == $k + 1) $body['messages'][$k]['quickReply'] = $this->quickReply($quickReply);
+            }
         }
 
         $this->client->request(

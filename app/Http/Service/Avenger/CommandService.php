@@ -5,6 +5,7 @@ namespace App\Http\Service\Avenger;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class CommandService
 {
@@ -123,13 +124,29 @@ class CommandService
 
     public function commandText($lineEventsRequestData)
     {
-        $channel = $this->getChannel($lineEventsRequestData->getSource());
-        $text    = $this->getHero($channel);
-        $command = explode(' ', $lineEventsRequestData->getMessage()['text']);
+        $channel     = $this->getChannel($lineEventsRequestData->getSource());
+        $text        = $this->getHero($channel);
+        $userMessage = $lineEventsRequestData->getMessage()['text'];
+        $command     = explode(' ', $userMessage);
         // preg_match('/(\S+)( ?)(\S*)/', $coming_text, $matches);
         $content     = $command[1] ?? '';
         $command     = $command[0] ?? '';
-        $command_tmp = explode(' ', $lineEventsRequestData->getMessage()['text']);
+        $command_tmp = explode(' ', $userMessage);
+
+        $checkUserId = $lineEventsRequestData->getSource()->getUserId();
+        if($checkUserId == 'Ufe77e3a22ce50dd916aa5244a42ab84b')
+        {
+            //U2795d85e0b067d443d2646d857a5cbc8
+            $typoMap = DB::table('typo_list')->pluck('correct', 'wrong')->all();
+            $wrongWords = array_keys($typoMap);
+            if(Str::contains($userMessage, $wrongWords))
+            {
+                $correctedText = strtr($userMessage, $typoMap);
+            }
+
+            $this->sendTextMsg($lineEventsRequestData, $correctedText);
+            return;
+        }
 
         $status = DB::table('bot_user_list')->where('userId', $channel)->value('status');
         if (($status == 'UNCHOICE' && $command == '選角') || $status)
@@ -643,7 +660,7 @@ class CommandService
         }
     }
 
-    public function sendTextMsg($msg, $text, $quickReply)
+    public function sendTextMsg($msg, $text, $quickReply = [])
     {
         $messageService = new MessageService();
         $messageService->replyTextMsg($msg, $text, $quickReply);
