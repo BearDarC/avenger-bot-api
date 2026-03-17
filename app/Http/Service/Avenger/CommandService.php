@@ -133,12 +133,13 @@ class CommandService
         $command     = $command[0] ?? '';
         $command_tmp = explode(' ', $userMessage);
 
-        $checkUserId = $lineEventsRequestData->getSource()->userId ?? '';
+        $checkUserId = $lineEventsRequestData->getSource()->userId;
         if($checkUserId == 'Ufe77e3a22ce50dd916aa5244a42ab84b')
         {
             //U2795d85e0b067d443d2646d857a5cbc8
             $typoMap = DB::table('typo_list')->pluck('correct', 'wrong')->all();
             $wrongWords = array_keys($typoMap);
+            $correctedText = '';
             if(Str::contains($userMessage, $wrongWords))
             {
                 $correctedText = strtr($userMessage, $typoMap);
