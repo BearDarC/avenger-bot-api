@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Models;
+namespace App\Models\Front;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -10,12 +10,12 @@ class HeroModel extends Model
 {
     use HasFactory;
 
-    public static function getHeroById(int $id)
+    public static function getHeroById(int $id): object
     {
         return DB::table('bot_hero_list')->where('id', $id)->first();
     }
 
-    public static function getHeroByName(string $name)
+    public static function getHeroByName(string $name): object
     {
         return DB::table('bot_hero_list')->where('id', $name)->first();
     }
