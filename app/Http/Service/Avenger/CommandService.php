@@ -681,7 +681,7 @@ class CommandService
 
     public function addTypoList($falseText, $correctText)
     {
-        $check = TypoListModel::getTypoById($falseText);
+        $check = TypoListModel::getTypoByWrongText($falseText);
         if(!$check)
         {
             TypoListModel::addTypo($falseText, $correctText);

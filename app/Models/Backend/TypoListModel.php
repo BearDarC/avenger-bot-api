@@ -10,7 +10,7 @@ class TypoListModel extends Model
 {
     use HasFactory;
 
-    public static function getTypoById(string $falseText): object
+    public static function getTypoByWrongText(string $falseText): object
     {
         return DB::table('typo_list')->where('wrong', $falseText)->first();
     }
