@@ -10,13 +10,13 @@ class TypoListModel extends Model
 {
     use HasFactory;
 
-    public static function getTypoByWrongText(string $falseText): object
+    public static function getTypoByWrongText(string $wrongText): object|null
     {
-        return DB::table('typo_list')->where('wrong', $falseText)->first();
+        return DB::table('typo_list')->where('wrong', $wrongText)->first();
     }
 
-    public static function addTypo(string $falseText, string $correctText): void
+    public static function addTypo(string $wrongText, string $correctText): void
     {
-        DB::table('typo_list')->insert(['wrong' => $falseText, 'correct' => $correctText]);
+        DB::table('typo_list')->insert(['wrong' => $wrongText, 'correct' => $correctText]);
     }
 }

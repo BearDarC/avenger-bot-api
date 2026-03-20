@@ -135,9 +135,9 @@ class CommandService
         if ($command == '錯字')
         {
             $typo        = explode('->', $content);
-            $falseText   = $typo[0];
+            $wrongText   = $typo[0];
             $correctText = $typo[1];
-            $this->addTypoList($falseText, $correctText);
+            $this->addTypoList($wrongText, $correctText);
             return;
         }
 
@@ -679,12 +679,12 @@ class CommandService
         return array_slice($messagesToSend, 0, 5);
     }
 
-    public function addTypoList($falseText, $correctText)
+    public function addTypoList($wrongText, $correctText): void
     {
-        $check = TypoListModel::getTypoByWrongText($falseText);
+        $check = TypoListModel::getTypoByWrongText($wrongText);
         if(!$check)
         {
-            TypoListModel::addTypo($falseText, $correctText);
+            TypoListModel::addTypo($wrongText, $correctText);
         }
     }
 
