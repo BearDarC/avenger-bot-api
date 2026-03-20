@@ -10,12 +10,12 @@ class HeroModel extends Model
 {
     use HasFactory;
 
-    public static function getHeroById(int $id): object
+    public static function getHeroById(int $id): object|null
     {
         return DB::table('bot_hero_list')->where('id', $id)->first();
     }
 
-    public static function getHeroByName(string $name): object
+    public static function getHeroByName(string $name): object|null
     {
         return DB::table('bot_hero_list')->where('id', $name)->first();
     }
