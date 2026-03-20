@@ -2,7 +2,7 @@
 
 namespace App\Http\Service\Avenger;
 
-use Illuminate\Support\Facades\App;
+use App\Models\Backend\TypoListModel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -124,33 +124,30 @@ class CommandService
 
     public function commandText($lineEventsRequestData)
     {
-        $channel     = $this->getChannel($lineEventsRequestData->getSource());
-        $text        = $this->getHero($channel);
-        $userMessage = $lineEventsRequestData->getMessage()['text'];
-        $command     = explode(' ', $userMessage);
-        // preg_match('/(\S+)( ?)(\S*)/', $coming_text, $matches);
-        $content     = $command[1] ?? '';
-        $command     = $command[0] ?? '';
-        $command_tmp = explode(' ', $userMessage);
+        $channel      = $this->getChannel($lineEventsRequestData->getSource());
+        $text         = $this->getHero($channel);
+        $userMessage  = $lineEventsRequestData->getMessage()['text'];
+        $messageArrry = explode(' ', $userMessage);
+
+        $command = $messageArrry[0] ?? '';
+        $content = $messageArrry[1] ?? '';
+
+        if ($command == '錯字')
+        {
+            $typo        = explode('->', $content);
+            $falseText   = $typo[0];
+            $correctText = $typo[1];
+            $this->addTypoList($falseText, $correctText);
+            return;
+        }
 
         $checkUserId = $lineEventsRequestData->getSource()['userId'];
         if ($checkUserId == 'U2795d85e0b067d443d2646d857a5cbc8')
         {
-            $typoReplyMap   = DB::table('typo_reply')->get();
-            $typoMap        = DB::table('typo_list')->pluck('correct', 'wrong')->all();
-            $messagesToSend = [];
-            foreach ($typoMap as $wrong => $correct)
-            {
-                if (Str::contains($userMessage, $wrong))
-                {
-                    $randomReply      = $typoReplyMap->random()->reply;
-                    $messagesToSend[] = "$randomReply $correct";
-                }
-            }
-
-            $finalMessages = array_slice($messagesToSend, 0, 5);
+            $finalMessages = $this->commandCheckTextTypo($userMessage);
 
             $this->sendTextMsg($lineEventsRequestData, $finalMessages);
+            return;
         }
 
         $status = DB::table('bot_user_list')->where('userId', $channel)->value('status');
@@ -169,15 +166,15 @@ class CommandService
                     break;
                 case '抽':
                     $data = DB::table('bot_hero_image');
-                    if (count($command_tmp) == 2 && is_numeric($command)) $data->where('hero_id', $content);
+                    if (count($messageArrry) == 2 && is_numeric($command)) $data->where('hero_id', $content);
                     $url = $data->pluck('image', 'id')->toArray();
-                    if (count($command_tmp) == 2 && is_numeric($command) && !$url)
+                    if (count($messageArrry) == 2 && is_numeric($command) && !$url)
                     {
                         $text .= '請輸入正確編號~';
                         $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
                         return;
                     }
-                    if (count($command_tmp) > 2) return;
+                    if (count($messageArrry) > 2) return;
                     $key = array_rand($url);
                     $url = $url[$key];
                     DB::table('bot_user_select_hero')->where('user_id', $user_id)->update(['image_id' => $key]);
@@ -662,6 +659,32 @@ class CommandService
             }
             Storage::delete('/UploadPhoto/' . $uuid . '.jpg');
             $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
+        }
+    }
+
+    public function commandCheckTextTypo($userMessage)
+    {
+        $typoReplyMap   = DB::table('typo_reply')->get();
+        $typoMap        = DB::table('typo_list')->pluck('correct', 'wrong')->all();
+        $messagesToSend = [];
+        foreach ($typoMap as $wrong => $correct)
+        {
+            if (Str::contains($userMessage, $wrong))
+            {
+                $randomReply      = $typoReplyMap->random()->reply;
+                $messagesToSend[] = "$randomReply $correct";
+            }
+        }
+
+        return array_slice($messagesToSend, 0, 5);
+    }
+
+    public function addTypoList($falseText, $correctText)
+    {
+        $check = TypoListModel::getTypoById($falseText);
+        if(!$check)
+        {
+            TypoListModel::addTypo($falseText, $correctText);
         }
     }
 
