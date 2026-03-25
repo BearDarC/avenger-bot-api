@@ -10,34 +10,38 @@ class HeroModel extends Model
 {
     use HasFactory;
 
+    protected $table = 'bot_hero_list';
+    public $timestamps = false;
+    protected $guarded = [];
+
     public static function getHeroById(int $id): object|null
     {
-        return DB::table('bot_hero_list')->where('id', $id)->first();
+        return self::find($id);
     }
 
     public static function getHeroByName(string $name): object|null
     {
-        return DB::table('bot_hero_list')->where('id', $name)->first();
+        return self::where('name', $name)->first(); // 修復了原本 where('id', $name) 試圖用字串找整數的 Bug
     }
 
     public static function getHeroes(): array
     {
-        return DB::table('bot_hero_list')->get()->toArray();
+        return self::all()->toArray();
     }
 
     public static function addHero(string $name): void
     {
-        DB::table('bot_hero_list')->insert(['name' => $name]);
+        self::create(['name' => $name]);
     }
 
     public static function editHero(int $id, string $name): void
     {
-        DB::table('bot_hero_list')->where('id', $id)->update(['name' => $name]);
+        self::where('id', $id)->update(['name' => $name]);
     }
 
     public static function deleteHero(int $id): void
     {
-        DB::table('bot_hero_list')->where('id', $id)->delete();
+        self::where('id', $id)->delete();
     }
 
     public static function updateImage(int $id, string $md5): void

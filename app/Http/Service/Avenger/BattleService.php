@@ -2,23 +2,30 @@
 
 namespace App\Http\Service\Avenger;
 
-use Illuminate\Support\Facades\DB;
+use App\Models\Avenger\UserBossAbilityModel;
+use App\Models\Avenger\BossListModel;
+use App\Models\Avenger\HeroLevelModel;
+use App\Models\Avenger\BossLevelModel;
+use App\Models\Avenger\UserListModel;
+use App\Models\Avenger\UserSelectHeroModel;
 
 class BattleService
 {
     public function startBattle(int $userId, string $heroText)
     {
-        $info_user_boss = DB::table('bot_user_select_boss_ability')->where('user_id', $userId)->first();
-        $boss_name      = DB::table('bot_boss_list')->where('id', 1)->value('name');
+        $info_user_boss = UserBossAbilityModel::where('user_id', $userId)->first();
+        $boss_name      = BossListModel::where('id', 1)->value('name');
         $text           = $heroText;
 
         if (!$info_user_boss)
         {
-            $Hero_base = DB::table('bot_hero_level')->where('id', 1)->first();
-            $boss_base = DB::table('bot_boss_level')->where('id', 1)->first();
-            DB::table('bot_user_select_boss_ability')->insert([
+            $Hero_base = HeroLevelModel::find(1);
+            $boss_base = BossLevelModel::find(1);
+            $hero_id   = UserSelectHeroModel::where('user_id', $userId)->value('hero_id');
+            
+            $info_user_boss = UserBossAbilityModel::create([
                 'user_id'         => $userId,
-                'hero_id'         => DB::table('bot_user_select_hero')->where('user_id', $userId)->value('hero_id'),
+                'hero_id'         => $hero_id,
                 'boss_id'         => 1,
                 'hero_level_id'   => 1,
                 'hero_health'     => $Hero_base->health,
@@ -30,8 +37,7 @@ class BattleService
                 'hero_action'     => '',
                 'boss_action'     => 'DAZE',
             ]);
-            DB::table('bot_user_list')->where('id', $userId)->update(['status' => 'BATTLE']);
-            $info_user_boss = DB::table('bot_user_select_boss_ability')->where('user_id', $userId)->first();
+            UserListModel::where('id', $userId)->update(['status' => 'BATTLE']);
             $text           = [
                 $text . '邪惡來臨！',
                 'Boss: ' . $boss_name . "\r\n" . 'Level: ' . 1 . "\r\n" . 'Health: ' . $boss_base->health . '/' . $boss_base->health . "\r\n" . 'Rage: ' . $info_user_boss->boss_rage,
@@ -41,8 +47,8 @@ class BattleService
         {
             if ($info_user_boss->boss_action == 'DEATH' && $info_user_boss->boss_health == 0)
             {
-                $boss_base = DB::table('bot_boss_level')->where('id', ($info_user_boss->boss_level_id + 1))->first();
-                DB::table('bot_user_select_boss_ability')->where('user_id', $userId)->update([
+                $boss_base = BossLevelModel::find($info_user_boss->boss_level_id + 1);
+                $info_user_boss->update([
                     'boss_level_id'   => $boss_base->id,
                     'boss_health'     => $boss_base->health,
                     'boss_exp'        => $boss_base->exp,
@@ -65,14 +71,14 @@ class BattleService
 
     public function getInfo(int $userId, string $heroText)
     {
-        $info_user_boss = DB::table('bot_user_select_boss_ability')->where('user_id', $userId)->first();
-        $boss_name      = DB::table('bot_boss_list')->where('id', 1)->value('name');
+        $info_user_boss = UserBossAbilityModel::with(['heroLevel', 'bossLevel'])->where('user_id', $userId)->first();
+        $boss_name      = BossListModel::where('id', 1)->value('name');
         $text           = $heroText;
 
         if ($info_user_boss)
         {
-            $base_hero = DB::table('bot_hero_level')->where('id', $info_user_boss->hero_level_id)->value('health');
-            $base_boss = DB::table('bot_boss_level')->where('id', $info_user_boss->boss_level_id)->value('health');
+            $base_hero = $info_user_boss->heroLevel->health;
+            $base_boss = $info_user_boss->bossLevel->health;
 
             $boss_text = 'Boss: ' . $boss_name . "\r\n" . 'Level: ' . $info_user_boss->boss_level_id . "\r\n" . 'Health: ' . $info_user_boss->boss_health . '/' . $base_boss . "\r\n" . 'Rage: ' . $info_user_boss->boss_rage . "\r\n" . "\r\n";
             $hero_text = 'Hero: ' . (explode(':', $text)[0]) . "\r\n" . 'Level: ' . $info_user_boss->hero_level_id . "\r\n" . 'Health: ' . $info_user_boss->hero_health . '/' . $base_hero . "\r\n" . 'Rage: ' . $info_user_boss->hero_rage . "\r\n";
@@ -87,15 +93,16 @@ class BattleService
 
     public function executeAction(string $command, int $userId, string $heroText)
     {
-        $info_user_boss = DB::table('bot_user_select_boss_ability')->where('user_id', $userId)->first();
+        // Eager Loading：連同 heroLevel 和 bossLevel 關聯一起抓出來
+        $info_user_boss = UserBossAbilityModel::with(['heroLevel', 'bossLevel'])->where('user_id', $userId)->first();
         if ($info_user_boss && $info_user_boss->boss_action !== 'DEATH')
         {
             // BATTLE準備
-            DB::table('bot_user_list')->where('id', $userId)->update(['status' => 'BATTLE']);
-            $hero_base      = DB::table('bot_hero_level')->where('id', $info_user_boss->hero_level_id)->first();
-            $boss_base      = DB::table('bot_boss_level')->where('id', $info_user_boss->boss_level_id)->first();
+            UserListModel::where('id', $userId)->update(['status' => 'BATTLE']);
+            $hero_base      = $info_user_boss->heroLevel;
+            $boss_base      = $info_user_boss->bossLevel;
             $hero_name      = explode(':', $heroText)[0];
-            $boss_name      = DB::table('bot_boss_list')->where('id', 1)->value('name');
+            $boss_name      = BossListModel::where('id', 1)->value('name');
 
             // 每次攻擊隨機生成被動觸發機率 (權重總和為 100)
             // 你可以透過調整 rand() 的範圍來控制技能出現的上下限
@@ -225,24 +232,23 @@ class BattleService
 
                 if ($update['hero_exp'] >= $hero_base->exp)
                 {
-                    $levelup                 = DB::table('bot_hero_level')->where('id', $hero_base->id + 1)->first();
+                    $levelup                 = HeroLevelModel::find($hero_base->id + 1);
                     $update['hero_level_id'] = $levelup->id;
                     $update['hero_health']   = $levelup->health;
                     $text[]                  = '發出神聖的光芒';
                     $text[]                  = $hero_name . '升級了';
                 }
 
-                DB::table('bot_user_select_boss_ability')->where('user_id', $userId)->update($update);
+                $info_user_boss->update($update);
             }
             else
             {
                 // 英雄行動後判定有無升級
                 if ($hero_update_exp >= $hero_base->exp)
                 {
-                    $levelup                 = DB::table('bot_hero_level')->where('id', $hero_base->id + 1)->first();
+                    $levelup                 = HeroLevelModel::find($hero_base->id + 1);
                     $update['hero_level_id'] = $levelup->id;
                     $update['hero_health']   = $levelup->health;
-                    DB::table('bot_user_select_boss_ability')->where('user_id', $userId)->update($update);
                     $text[] = '發出神聖的光芒';
                     $text[] = $hero_name . '升級了';
                 }
@@ -317,7 +323,7 @@ class BattleService
                     $text[]                     = $hero_name . '死亡了';
                     $text[]                     = '聚光燈照下，' . $hero_name . '登場';
                 }
-                DB::table('bot_user_select_boss_ability')->where('user_id', $userId)->update($update);
+                $info_user_boss->update($update); // Model 自動幫你依據 PK 更新！
             }
 
             return $text;
