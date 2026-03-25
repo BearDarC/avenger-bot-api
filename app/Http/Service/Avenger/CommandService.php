@@ -3,7 +3,12 @@
 namespace App\Http\Service\Avenger;
 
 use App\Models\Backend\TypoListModel;
-use Illuminate\Support\Facades\DB;
+use App\Models\Backend\TypoReplyModel;
+use App\Models\Front\HeroModel;
+use App\Models\Avenger\UserListModel;
+use App\Models\Avenger\UserSelectHeroModel;
+use App\Models\Avenger\HeroImageModel;
+use App\Models\Avenger\UserBossAbilityModel;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -62,7 +67,7 @@ class CommandService
     public function __construct()
     {
         //英雄列表
-        $tmp = DB::table('bot_hero_list')->get();
+        $tmp = HeroModel::all();
         foreach ($tmp as $v)
         {
             $this->hero[] = $v->id . '. ' . $v->name;
@@ -89,9 +94,9 @@ class CommandService
     public function getHero($channel)
     {
         //英雄喊話
-        $user_id   = DB::table('bot_user_list')->where('userId', $channel)->value('id');
-        $hero_id   = DB::table('bot_user_select_hero')->where('user_id', $user_id)->value('hero_id');
-        $hero_name = DB::table('bot_hero_list')->where('id', $hero_id)->value('name');
+        $user_id   = UserListModel::where('userId', $channel)->value('id');
+        $hero_id   = UserSelectHeroModel::where('user_id', $user_id)->value('hero_id');
+        $hero_name = HeroModel::where('id', $hero_id)->value('name');
         return $hero_name ? ($hero_name . ':' . "\r\n") : '';
     }
 
@@ -105,7 +110,7 @@ class CommandService
         {
             case 'join':
             case 'follow':
-                DB::table('bot_user_list')->insert([
+                UserListModel::create([
                     'userId' => $channel,
                     'status' => 'UNCHOICE',
                 ]);
@@ -115,9 +120,9 @@ class CommandService
                 break;
             case 'leave':
             case 'unfollow':
-                $id = DB::table('bot_user_list')->where('userId', $channel)->value('id');
-                DB::table('bot_user_list')->where('id', $id)->delete();
-                DB::table('bot_user_select_hero')->where('user_id', $id)->delete();
+                $id = UserListModel::where('userId', $channel)->value('id');
+                UserListModel::where('id', $id)->delete();
+                UserSelectHeroModel::where('user_id', $id)->delete();
                 break;
         }
     }
@@ -150,14 +155,14 @@ class CommandService
             return;
         }
 
-        $status = DB::table('bot_user_list')->where('userId', $channel)->value('status');
+        $status = UserListModel::where('userId', $channel)->value('status');
         if (($status == 'UNCHOICE' && $command == '選角') || $status)
         {
-            $user_id = DB::table('bot_user_list')->where('userId', $channel)->value('id');
+            $user_id = UserListModel::where('userId', $channel)->value('id');
             if (!in_array($status, ['UNCHOICE', 'ADDING']))
             {
-                DB::table('bot_user_list')->where('id', $user_id)->update(['status' => $status]);
-                DB::table('bot_hero_image')->where('user_id', $user_id)->where('status', 'ADDING')->delete();
+                UserListModel::where('id', $user_id)->update(['status' => $status]);
+                HeroImageModel::where('user_id', $user_id)->where('status', 'ADDING')->delete();
             }
 
             $battleService = new BattleService();
@@ -168,7 +173,7 @@ class CommandService
                     $this->sendFlexMsg($lineEventsRequestData, $this->issue);
                     break;
                 case '抽':
-                    $data = DB::table('bot_hero_image');
+                    $data = HeroImageModel::query();
                     if (count($messageArrry) == 2 && is_numeric($command)) $data->where('hero_id', $content);
                     $url = $data->pluck('image', 'id')->toArray();
                     if (count($messageArrry) == 2 && is_numeric($command) && !$url)
@@ -180,16 +185,16 @@ class CommandService
                     if (count($messageArrry) > 2) return;
                     $key = array_rand($url);
                     $url = $url[$key];
-                    DB::table('bot_user_select_hero')->where('user_id', $user_id)->update(['image_id' => $key]);
+                    UserSelectHeroModel::where('user_id', $user_id)->update(['image_id' => $key]);
                     $this->sendImgMsg($lineEventsRequestData, $url, $this->quickReply_1);
                     break;
                 case '忘記':
                     if ($content) return;
-                    $image_id = DB::table('bot_user_select_hero')->where('user_id', $user_id)->value('image_id');
-                    $img      = DB::table('bot_hero_image')->select('hero_id', 'image')->where('id', $image_id)->first();
-                    $name     = DB::table('bot_hero_list')->where('id', $img->hero_id)->value('name');
+                    $image_id = UserSelectHeroModel::where('user_id', $user_id)->value('image_id');
+                    $img      = HeroImageModel::select('hero_id', 'image')->where('id', $image_id)->first();
+                    $name     = HeroModel::where('id', $img->hero_id)->value('name');
                     $text     .= (strpos($text, $name, 0) === false) ? '他是誰... 我忘了~' : '我絕對不會忘記...自己的~';
-                    DB::table('bot_hero_image')->where('id', $image_id)->delete();
+                    HeroImageModel::where('id', $image_id)->delete();
                     Storage::delete($img->image . '.jpg');
                     $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
                     break;
@@ -204,9 +209,9 @@ class CommandService
                     }
                     else
                     {
-                        $tmp  = DB::table('bot_hero_list')->where('name', $content)->first();
+                        $tmp  = HeroModel::where('name', $content)->first();
                         $text .= ($content . ($tmp ? '已在清單中~' : '已新增清單~'));
-                        if (!$tmp) DB::table('bot_hero_list')->insert(['name' => $content]);
+                        if (!$tmp) HeroModel::create(['name' => $content]);
                     }
                     $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
                     break;
@@ -217,25 +222,24 @@ class CommandService
                     }
                     else
                     {
-                        $name = DB::table('bot_hero_list')->where('id', $content)->value('name');
+                        $name = HeroModel::where('id', $content)->value('name');
                         if (!$name)
                         {
                             $text .= '請輸入正確編號~';
                         }
                         else
                         {
-                            $id = DB::table('bot_user_select_hero')->where('user_id', $user_id)->first();
-                            $db = DB::table('bot_user_select_hero');
-                            if (!$id)
+                            $heroSelect = UserSelectHeroModel::where('user_id', $user_id)->first();
+                            if (!$heroSelect)
                             {
-                                $db->insert(['user_id' => $user_id, 'hero_id' => $content]);
+                                UserSelectHeroModel::create(['user_id' => $user_id, 'hero_id' => $content]);
                             }
                             else
                             {
-                                $db->where('user_id', $user_id)->update(['hero_id' => $content]);
-                                DB::table('bot_user_select_boss_ability')->where('user_id', $user_id)->update(['hero_id' => $content]);
+                                $heroSelect->update(['hero_id' => $content]);
+                                UserBossAbilityModel::where('user_id', $user_id)->update(['hero_id' => $content]);
                             }
-                            DB::table('bot_user_list')->where('id', $user_id)->update(['status' => 'CHOICE']);
+                            UserListModel::where('id', $user_id)->update(['status' => 'CHOICE']);
                             $text .= ($name . '即將為你服務~');
                         }
                     }
@@ -248,20 +252,18 @@ class CommandService
                     }
                     else
                     {
-                        $name = DB::table('bot_hero_list')->where('id', $content)->value('name');
+                        $name = HeroModel::where('id', $content)->value('name');
                         if ($status == 'ADDING')
                         {
-                            DB::table('bot_hero_image')
-                                ->where('user_id', $user_id)
+                            HeroImageModel::where('user_id', $user_id)
                                 ->where('status', 'ADDING')
                                 ->update(['hero_id' => $content]);
                         }
                         else
                         {
-                            DB::table('bot_user_list')
-                                ->where('id', $user_id)
+                            UserListModel::where('id', $user_id)
                                 ->update(['status' => 'ADDING']);
-                            DB::table('bot_hero_image')->insert([
+                            HeroImageModel::create([
                                 'hero_id' => $content,
                                 'user_id' => $user_id,
                                 'status'  => 'ADDING',
@@ -299,25 +301,23 @@ class CommandService
         $text           = $this->getHero($channel);
         $messageService = new MessageService();
         $content        = $messageService->getImageContent($lineEventsRequestData->getMessage()['id']);
-        $user           = DB::table('bot_user_list')->where('userId', $channel)->first();
+        $user           = UserListModel::where('userId', $channel)->first();
         if ($user->status == 'ADDING')
         {
             $uuid = uniqid();
             Storage::put('/UploadPhoto/' . $uuid . '.jpg', $content);
             $md5   = md5_file(storage_path('app/UploadPhoto/') . $uuid . '.jpg');
-            $exist = DB::table('bot_hero_image')->where('image', $md5)->count();
+            $exist = HeroImageModel::where('image', $md5)->count();
             if (!$exist)
             {
                 Storage::move('/UploadPhoto/' . $uuid . '.jpg', '/UploadPhoto/' . $md5 . '.jpg');
-                DB::table('bot_hero_image')
-                    ->where('user_id', $user->id)
+                HeroImageModel::where('user_id', $user->id)
                     ->where('status', 'ADDING')
                     ->update(['image' => $md5, 'status' => 'ADDED']);
-                DB::table('bot_user_list')
-                    ->where('id', $user->id)
+                UserListModel::where('id', $user->id)
                     ->update(['status' => 'CHOICE']);
-                $hero_id = DB::table('bot_hero_image')->where('image', $md5)->value('hero_id');
-                $name    = DB::table('bot_hero_list')->where('id', $hero_id)->value('name');
+                $hero_id = HeroImageModel::where('image', $md5)->value('hero_id');
+                $name    = HeroModel::where('id', $hero_id)->value('name');
                 $text    .= '圖已上傳~';
             }
             else
@@ -331,8 +331,8 @@ class CommandService
 
     public function commandCheckTextTypo($userMessage)
     {
-        $typoReplyMap   = DB::table('typo_reply')->get();
-        $typoMap        = DB::table('typo_list')->pluck('correct', 'wrong')->all();
+        $typoReplyMap   = TypoReplyModel::all();
+        $typoMap        = TypoListModel::pluck('correct', 'wrong')->all();
         $messagesToSend = [];
         foreach ($typoMap as $wrong => $correct)
         {

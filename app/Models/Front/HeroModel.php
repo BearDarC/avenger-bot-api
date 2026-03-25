@@ -4,7 +4,7 @@ namespace App\Models\Front;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
+use App\Models\Avenger\HeroImageModel;
 
 class HeroModel extends Model
 {
@@ -46,7 +46,7 @@ class HeroModel extends Model
 
     public static function updateImage(int $id, string $md5): void
     {
-        DB::table('bot_hero_image')->insert(
+        HeroImageModel::create(
             [
                 'hero_id' => $id,
                 'user_id' => 1,
