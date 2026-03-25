@@ -146,7 +146,7 @@ class CommandService
         {
             $finalMessages = $this->commandCheckTextTypo($userMessage);
 
-            $this->sendTextMsg($lineEventsRequestData, $finalMessages);
+            $this->sendTextMsg($lineEventsRequestData, $finalMessages, [], true);
             return;
         }
 
@@ -355,10 +355,10 @@ class CommandService
         }
     }
 
-    public function sendTextMsg($msg, $text, $quickReply = [])
+    public function sendTextMsg($msg, $text, $quickReply = [], $isQuote = false)
     {
         $messageService = new MessageService();
-        $messageService->replyTextMsg($msg, $text, $quickReply);
+        $messageService->replyTextMsg($msg, $text, $quickReply, $isQuote);
     }
 
     public function sendImgMsg($msg, $url, $quickReply)

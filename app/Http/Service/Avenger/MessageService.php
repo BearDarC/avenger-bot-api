@@ -24,10 +24,8 @@ class MessageService
         $this->photoPath    = env('APP_PHOTO_PATH');
     }
 
-    public function replyTextMsg($msg, $text, $quickReply)
+    public function replyTextMsg($msg, $text, $quickReply, $isQuote)
     {
-        $quoteToken = $msg->getMessage()['quoteToken'] ?? '';
-
         $body['replyToken'] = $msg->getReplyToken();
         if (!is_array($text)) $text = [$text];
         $cnt = count($text);
@@ -38,7 +36,7 @@ class MessageService
                 'text' => $v,
             ];
 
-            if ($quoteToken) $body['messages'][$k]['quoteToken'] = $quoteToken;
+            if ($isQuote) $body['messages'][$k]['quoteToken'] = $msg->getMessage()['quoteToken'] ?? '';
 
             if ($quickReply)
             {
