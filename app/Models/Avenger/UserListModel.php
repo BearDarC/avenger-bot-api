@@ -25,7 +25,6 @@ class UserListModel extends Model
      */
     public static function getIdByLineId(string $lineId): ?int
     {
-        // Using value() is efficient as it only selects one column.
         return self::where('userId', $lineId)->value('id');
     }
 

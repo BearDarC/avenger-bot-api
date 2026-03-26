@@ -192,10 +192,11 @@ class CommandService
                         return;
                     }
                     if (count($messageArrry) > 2) return;
-                    $key = array_rand($url);
-                    $url = $url[$key];
+                    $key       = array_rand($url);
+                    $url       = $url[$key];
                     $selection = UserSelectHeroModel::findByUserId($user_id);
-                    if ($selection) {
+                    if ($selection)
+                    {
                         $selection->update(['image_id' => $key]);
                     }
                     $this->sendImgMsg($lineEventsRequestData, $url, $this->quickReply_1);
@@ -203,14 +204,15 @@ class CommandService
                 case '忘記':
                     if ($content) return;
                     $image_id = UserSelectHeroModel::getImageIdByUserId($user_id);
-                    if (!$image_id) {
+                    if (!$image_id)
+                    {
                         $text .= '沒有圖片可以忘記~';
                         $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
                         break;
                     }
-                    $img      = HeroImageModel::find($image_id);
-                    $name     = HeroModel::find($img->hero_id)?->name;
-                    $text     .= (strpos($text, $name, 0) === false) ? '他是誰... 我忘了~' : '我絕對不會忘記...自己的~';
+                    $img  = HeroImageModel::find($image_id);
+                    $name = HeroModel::find($img->hero_id)?->name;
+                    $text .= (strpos($text, $name, 0) === false) ? '他是誰... 我忘了~' : '我絕對不會忘記...自己的~';
                     HeroImageModel::destroy($image_id);
                     Storage::delete($img->image . '.jpg');
                     $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
@@ -295,7 +297,8 @@ class CommandService
                 case '資訊':
                     if ($content) return;
                     $infoData = $battleService->getInfo($user_id, $text);
-                    if ($infoData) {
+                    if ($infoData)
+                    {
                         $this->sendInfoFlexMsg($lineEventsRequestData, $infoData, $this->quickReply_2);
                     }
                     else

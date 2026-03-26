@@ -20,7 +20,8 @@ class BattleService
         {
             // A new battle begins, summon a random boss
             $randomBoss = BossListModel::inRandomOrder()->first();
-            if (!$randomBoss) {
+            if (!$randomBoss)
+            {
                 return '沒有可以召喚的BOSS！';
             }
             $boss_name = $randomBoss->name;
@@ -28,7 +29,7 @@ class BattleService
             $Hero_base = HeroLevelModel::find(1); // Heroes always start at level 1
             $boss_base = BossLevelModel::find(1); // Bosses always start at level 1
             $hero_id   = UserSelectHeroModel::getHeroIdByUserId($userId);
-            
+
             $info_user_boss = UserBossAbilityModel::create([
                 'user_id'         => $userId,
                 'hero_id'         => $hero_id,
@@ -44,7 +45,7 @@ class BattleService
                 'boss_action'     => 'DAZE',
             ]);
             UserListModel::updateUserStatus($userId, 'BATTLE');
-            $text           = [
+            $text = [
                 $text . '邪惡來臨！',
                 'Boss: ' . $boss_name . "\r\n" . 'Level: ' . 1 . "\r\n" . 'Health: ' . $boss_base->health . '/' . $boss_base->health . "\r\n" . 'Rage: ' . $info_user_boss->boss_rage,
             ];
@@ -82,7 +83,8 @@ class BattleService
     {
         $info_user_boss = UserBossAbilityModel::findByUserId($userId);
 
-        if (!$info_user_boss) {
+        if (!$info_user_boss)
+        {
             return null;
         }
 
@@ -92,18 +94,18 @@ class BattleService
 
         return [
             'hero' => [
-                'name' => $hero_name,
-                'level' => $info_user_boss->hero_level_id,
+                'name'           => $hero_name,
+                'level'          => $info_user_boss->hero_level_id,
                 'health_current' => $info_user_boss->hero_health,
-                'health_max' => $info_user_boss->heroLevel->health,
-                'rage_current' => $info_user_boss->hero_rage,
+                'health_max'     => $info_user_boss->heroLevel->health,
+                'rage_current'   => $info_user_boss->hero_rage,
             ],
             'boss' => [
-                'name' => $boss_name,
-                'level' => $info_user_boss->boss_level_id,
+                'name'           => $boss_name,
+                'level'          => $info_user_boss->boss_level_id,
                 'health_current' => $info_user_boss->boss_health,
-                'health_max' => $info_user_boss->bossLevel->health,
-                'rage_current' => $info_user_boss->boss_rage,
+                'health_max'     => $info_user_boss->bossLevel->health,
+                'rage_current'   => $info_user_boss->boss_rage,
             ]
         ];
     }
@@ -116,11 +118,11 @@ class BattleService
         {
             // BATTLE準備
             UserListModel::updateUserStatus($userId, 'BATTLE');
-            $hero_base      = $info_user_boss->heroLevel;
-            $boss_base      = $info_user_boss->bossLevel;
-            $hero_name      = explode(':', $heroText)[0];
+            $hero_base = $info_user_boss->heroLevel;
+            $boss_base = $info_user_boss->bossLevel;
+            $hero_name = explode(':', $heroText)[0];
             // Get the correct boss name from the user's battle record
-            $boss_name      = BossListModel::find($info_user_boss->boss_id)?->name;
+            $boss_name = BossListModel::find($info_user_boss->boss_id)?->name;
 
             // 每次攻擊隨機生成被動觸發機率 (權重總和為 100)
             // 你可以透過調整 rand() 的範圍來控制技能出現的上下限
@@ -135,14 +137,16 @@ class BattleService
                 'IGNORE' => $ignoreWeight,
                 'DAZE'   => $dazeWeight,
             ];
-            
+
             $passiveRoll   = rand(1, 100);
             $currentWeight = 0;
             $boss_passive  = 'DAZE';
-            
-            foreach ($passiveWeights as $state => $weight) {
+
+            foreach ($passiveWeights as $state => $weight)
+            {
                 $currentWeight += $weight;
-                if ($passiveRoll <= $currentWeight) {
+                if ($passiveRoll <= $currentWeight)
+                {
                     $boss_passive = $state;
                     break;
                 }
@@ -154,10 +158,10 @@ class BattleService
             $hero_action        = '';
             $hero_update_rage   = $info_user_boss->hero_rage;
             $boss_update_rage   = $info_user_boss->boss_rage;
-            
-            $isCrit         = rand(1, 100) === 1;
-            $base_hero_dmg  = ($hero_base->attack + rand(0, 5)) * ($isCrit ? 1.5 : 1); // 英雄傷害
-            $text               = [];
+
+            $isCrit        = rand(1, 100) === 1;
+            $base_hero_dmg = ($hero_base->attack + rand(0, 5)) * ($isCrit ? 1.5 : 1); // 英雄傷害
+            $text          = [];
 
             switch ($command)
             {
@@ -166,7 +170,7 @@ class BattleService
                     $isUltimate = ($command === '大招');
                     if ($isUltimate && $info_user_boss->hero_rage < 100)
                     {
-                        $text[] = '怒氣不足！';
+                        $text[]      = '怒氣不足！';
                         $hero_action = 'ATTACK';
                         break;
                     }
@@ -178,7 +182,7 @@ class BattleService
                     switch ($boss_passive)
                     {
                         case 'BLOCK':
-                            $boss_def = floor($boss_def * (1 + (rand(10, 30) / 100)));
+                            $boss_def     = floor($boss_def * (1 + (rand(10, 30) / 100)));
                             $hero_act_dmg = max(0, $tmp_damage - $boss_def);
                             break;
                         case 'DODAG':
@@ -195,13 +199,13 @@ class BattleService
 
                     if ($isUltimate)
                     {
-                        $text[]        = $hero_name . '爆氣嘶吼~ 啊~~~';
-                        $text[]        = $hero_name . '爆氣攻擊 ' . ($boss_name . ($hero_act_dmg ? ('受到' . $hero_act_dmg . '點傷害') : '閃避攻擊'));
+                        $text[]           = $hero_name . '爆氣嘶吼~ 啊~~~';
+                        $text[]           = $hero_name . '爆氣攻擊 ' . ($boss_name . ($hero_act_dmg ? ('受到' . $hero_act_dmg . '點傷害') : '閃避攻擊'));
                         $hero_update_rage = 1;
                     }
                     else
                     {
-                        $text[]        = ($hero_name . '發動攻擊 ' . $boss_name) . ($hero_act_dmg ? ('受到' . $hero_act_dmg . '點傷害') : '閃避攻擊');
+                        $text[] = ($hero_name . '發動攻擊 ' . $boss_name) . ($hero_act_dmg ? ('受到' . $hero_act_dmg . '點傷害') : '閃避攻擊');
                         if ($hero_act_dmg) $hero_update_rage += rand(0, 10);
                     }
 
@@ -267,30 +271,31 @@ class BattleService
                     $levelup                 = HeroLevelModel::find($hero_base->id + 1);
                     $update['hero_level_id'] = $levelup->id;
                     $update['hero_health']   = $levelup->health;
-                    $text[] = '發出神聖的光芒';
-                    $text[] = $hero_name . '升級了';
+                    $text[]                  = '發出神聖的光芒';
+                    $text[]                  = $hero_name . '升級了';
                 }
 
                 // BOSS行動
                 $boss_actions = ['ATTACK', 'HEALTH', 'DEFENSE', 'DAZE'];
                 $boss_action  = $boss_actions[array_rand($boss_actions)];
 
-                $boss_act_dmg    = 0;
-                $tmp_damage      = floor($boss_base->attack / 5) + rand(0, 5); // BOSS傷害
+                $boss_act_dmg = 0;
+                $tmp_damage   = floor($boss_base->attack / 5) + rand(0, 5); // BOSS傷害
                 switch ($boss_action)
                 {
                     case 'ATTACK':
                         $rage = ($boss_update_rage == 100) ? 1 : 0;
                         if ($rage) $tmp_damage = ($hero_update_health <= 10) ? $hero_update_health : floor($hero_update_health / 2);
-                        
+
                         $isBossCrit    = rand(1, 100) === 1;
                         $boss_base_dmg = $tmp_damage * ($isBossCrit ? 1.5 : 1);
-                        
+
                         $hero_def = $hero_base->defense;
-                        if ($hero_action === 'DEFENSE') {
+                        if ($hero_action === 'DEFENSE')
+                        {
                             $hero_def = floor($hero_def * (1 + (rand(10, 30) / 100)));
                         }
-                        
+
                         $isBossMiss   = rand(1, 100) === 1;
                         $boss_act_dmg = $isBossMiss ? 0 : max(0, $boss_base_dmg - $hero_def);
 

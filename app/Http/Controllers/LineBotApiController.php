@@ -18,10 +18,10 @@ class LineBotApiController extends BaseController
         switch ($post['destination'])
         {
             case 'Uefe30de3b397426776d7881f595de10a': // OmgCharlie
-                if($post['events'])
+                if ($post['events'])
                 {
                     $lineEventsRequestEntity = new LineEventsRequestEntity();
-                    $lineEventsRequestData = $lineEventsRequestEntity->fromArray($post["events"][0]);
+                    $lineEventsRequestData   = $lineEventsRequestEntity->fromArray($post["events"][0]);
 
                     $welcomeService = new WelcomeService();
                     $welcomeService->welcome($lineEventsRequestData);

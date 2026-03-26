@@ -14,8 +14,8 @@ class MessageService
 
     public function __construct()
     {
-        $this->client    = new Client();
-        $this->headers   = [
+        $this->client       = new Client();
+        $this->headers      = [
             'Content-Type'  => 'application/json',
             'Authorization' => 'Bearer ' . env('LINEBOT_CHARLIE_CHANNEL_ACCESS_TOKEN'),
         ];
@@ -217,11 +217,6 @@ class MessageService
             'quickReply' => $this->quickReply($quickReply),
         ];
 
-        // 確保 QuickReply 有內容才塞進去，避免 LINE API 報錯
-        if (!empty($quickReply)) {
-            $message['quickReply'] = $this->quickReply($quickReply);
-        }
-
         $body = [
             'replyToken' => $msg->getReplyToken(),
             'messages'   => [$message],
@@ -243,7 +238,7 @@ class MessageService
         $bossData = $infoData['boss'];
 
         return [
-            'type' => 'carousel',
+            'type'     => 'carousel',
             'contents' => [
                 $this->buildCharacterBubble($heroData, '#66a3ff', 'Hero'), // 藍色代表英雄
                 $this->buildCharacterBubble($bossData, '#cc3300', 'Boss'), // 紅色代表 Boss
@@ -254,35 +249,35 @@ class MessageService
     private function buildCharacterBubble(array $characterData, string $themeColor, string $type): array
     {
         $healthPercentage = ($characterData['health_max'] > 0) ? floor(($characterData['health_current'] / $characterData['health_max']) * 100) : 0;
-        $ragePercentage = floor(($characterData['rage_current'] / 100) * 100); // 怒氣最大值固定為 100
+        $ragePercentage   = floor(($characterData['rage_current'] / 100) * 100); // 怒氣最大值固定為 100
 
         return [
-            'type' => 'bubble',
+            'type'   => 'bubble',
             'header' => [
-                'type' => 'box',
-                'layout' => 'vertical',
-                'contents' => [
+                'type'            => 'box',
+                'layout'          => 'vertical',
+                'contents'        => [
                     [
-                        'type' => 'text',
-                        'text' => "{$type}: {$characterData['name']}",
+                        'type'   => 'text',
+                        'text'   => "{$type}: {$characterData['name']}",
                         'weight' => 'bold',
-                        'size' => 'xl',
-                        'color' => '#ffffff'
+                        'size'   => 'xl',
+                        'color'  => '#ffffff'
                     ],
                     [
-                        'type' => 'text',
-                        'text' => 'Level: ' . $characterData['level'],
-                        'size' => 'sm',
+                        'type'  => 'text',
+                        'text'  => 'Level: ' . $characterData['level'],
+                        'size'  => 'sm',
                         'color' => '#ffffffcc'
                     ]
                 ],
                 'backgroundColor' => $themeColor,
-                'paddingAll' => '20px'
+                'paddingAll'      => '20px'
             ],
-            'body' => [
-                'type' => 'box',
-                'layout' => 'vertical',
-                'spacing' => 'lg',
+            'body'   => [
+                'type'     => 'box',
+                'layout'   => 'vertical',
+                'spacing'  => 'lg',
                 'contents' => [
                     // Health Bar
                     $this->buildProgressBar(
@@ -310,53 +305,56 @@ class MessageService
         $percentage = max(0, min(100, $percentage)); // 確保百分比在 0 ~ 100 之間
 
         $barContents = [];
-        if ($percentage > 0) {
+        if ($percentage > 0)
+        {
             $barContents[] = [
-                'type' => 'box',
-                'layout' => 'vertical',
-                'height' => '100%',
-                'width' => $percentage . '%',
+                'type'            => 'box',
+                'layout'          => 'vertical',
+                'height'          => '100%',
+                'width'           => $percentage . '%',
                 'backgroundColor' => $color,
-                'cornerRadius' => '10px',
-                'contents' => [ ['type' => 'filler'] ] // 👈 關鍵：LINE 規定 box 裡面一定要有 contents，不能是空的！
+                'cornerRadius'    => '10px',
+                'contents'        => [['type' => 'filler']] // 👈 關鍵：LINE 規定 box 裡面一定要有 contents，不能是空的！
             ];
-        } else {
+        }
+        else
+        {
             // 如果是 0%，外層的背景框還是需要有一個填充物才不會報錯
             $barContents[] = ['type' => 'filler'];
         }
 
         return [
-            'type' => 'box',
-            'layout' => 'vertical',
-            'spacing' => 'sm',
+            'type'     => 'box',
+            'layout'   => 'vertical',
+            'spacing'  => 'sm',
             'contents' => [
                 [
-                    'type' => 'box',
-                    'layout' => 'baseline',
+                    'type'     => 'box',
+                    'layout'   => 'baseline',
                     'contents' => [
                         [
-                            'type' => 'text',
-                            'text' => $label,
-                            'flex' => 2,
-                            'size' => 'sm',
+                            'type'   => 'text',
+                            'text'   => $label,
+                            'flex'   => 2,
+                            'size'   => 'sm',
                             'weight' => 'bold'
                         ],
                         [
-                            'type' => 'text',
-                            'text' => "$current / $max",
-                            'flex' => 3,
-                            'size' => 'sm',
+                            'type'  => 'text',
+                            'text'  => "$current / $max",
+                            'flex'  => 3,
+                            'size'  => 'sm',
                             'align' => 'end'
                         ]
                     ]
                 ],
                 [
-                    'type' => 'box',
-                    'layout' => 'vertical',
-                    'height' => '20px',
+                    'type'            => 'box',
+                    'layout'          => 'vertical',
+                    'height'          => '20px',
                     'backgroundColor' => '#f0f0f0',
-                    'cornerRadius' => '10px',
-                    'contents' => $barContents
+                    'cornerRadius'    => '10px',
+                    'contents'        => $barContents
                 ]
             ]
         ];

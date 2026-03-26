@@ -93,13 +93,13 @@ class HeroApiController extends BaseController
 
         if ($request->hasFile('image'))
         {
-            $file    = $request->file('image');
+            $file = $request->file('image');
 
             $content = file_get_contents($file->getRealPath());
-            $uuid = uniqid();
+            $uuid    = uniqid();
 
             Storage::put('/UploadPhoto/' . $uuid . '.jpg', $content);
-            $md5   = md5_file(storage_path('app/UploadPhoto/') . $uuid . '.jpg');
+            $md5 = md5_file(storage_path('app/UploadPhoto/') . $uuid . '.jpg');
 
             Storage::move('/UploadPhoto/' . $uuid . '.jpg', '/UploadPhoto/' . $md5 . '.jpg');
             HeroModel::updateImage($id, $md5);
