@@ -98,14 +98,15 @@ class MessageService
         return ['items' => $result];
     }
 
-    public function replyWelcomeMsg($msg, string $welcomeText, array $heroList, array $quickReply)
+    public function replyWelcomeMsg($msg, array $heroList, array $quickReply)
     {
         $messages = [];
 
-        // 1. Welcome Text Message
+        // 1. Welcome Flex Message
         $messages[] = [
-            'type' => 'text',
-            'text' => $welcomeText,
+            'type'     => 'flex',
+            'altText'  => '歡迎加入復仇者聯盟！',
+            'contents' => $this->buildWelcomeBubble(),
         ];
 
         // 2. Hero List Carousel Flex Message
@@ -117,7 +118,7 @@ class MessageService
             $startNum      = $index * 10 + 1;
             $endNum        = $startNum + count($chunk) - 1;
             $title         = "英雄列表 ({$startNum}-{$endNum})";
-            $heroBubbles[] = $this->buildHeroListBubble($title, $chunk);
+            $heroBubbles[] = $this->buildHeroListBubble($title, $chunk, $index > 0);
         }
 
         $flexMessage = [
@@ -152,7 +153,61 @@ class MessageService
         );
     }
 
-    private function buildHeroListBubble(string $title, array $heroChunk): array
+    private function buildWelcomeBubble(): array
+    {
+        $themeColor = '#00B900'; // Welcome Green
+
+        return [
+            'type'   => 'bubble',
+            'header' => [
+                'type'            => 'box',
+                'layout'          => 'vertical',
+                'backgroundColor' => $themeColor,
+                'paddingAll'      => '20px',
+                'contents'        => [
+                    [
+                        'type'   => 'text',
+                        'text'   => '歡迎加入',
+                        'weight' => 'bold',
+                        'size'   => 'xl',
+                        'color'  => '#ffffff',
+                    ],
+                    [
+                        'type'  => 'text',
+                        'text'  => '復仇者聯盟',
+                        'size'  => 'sm',
+                        'color' => '#ffffffcc'
+                    ]
+                ],
+            ],
+            'body'   => [
+                'type'       => 'box',
+                'layout'     => 'vertical',
+                'spacing'    => 'lg',
+                'paddingAll' => '20px',
+                'contents'   => [
+                    [
+                        'type'   => 'text',
+                        'text'   => '請依照以下步驟完成英雄選擇：',
+                        'wrap'   => true,
+                        'size'   => 'md',
+                        'weight' => 'bold',
+                        'color'  => '#333333',
+                    ],
+                    [
+                        'type'   => 'separator',
+                        'margin' => 'lg',
+                    ],
+                    $this->buildStep('1', '從下方的英雄卡片中，找到您喜愛的英雄。'),
+                    $this->buildStep('2', '記下英雄名字前的「編號」。'),
+                    $this->buildStep('3', '輸入指令來選擇您的英雄：'),
+                    $this->buildCommandTag('選角 英雄編號', $themeColor, 1),
+                ],
+            ],
+        ];
+    }
+
+    private function buildHeroListBubble(string $title, array $heroChunk, bool $isSubsequent): array
     {
         $themeColor = '#00B900'; // 使用一個友善的綠色
 
@@ -185,29 +240,8 @@ class MessageService
             ];
         }
 
-        return [
+        $bubble = [
             'type'   => 'bubble',
-            'header' => [
-                'type'            => 'box',
-                'layout'          => 'vertical',
-                'backgroundColor' => $themeColor,
-                'paddingAll'      => '20px',
-                'contents'        => [
-                    [
-                        'type'   => 'text',
-                        'text'   => $title,
-                        'weight' => 'bold',
-                        'size'   => 'xl',
-                        'color'  => '#ffffff',
-                    ],
-                    [
-                        'type'  => 'text',
-                        'text'  => 'Hero List',
-                        'size'  => 'sm',
-                        'color' => '#ffffffcc'
-                    ]
-                ],
-            ],
             'body'   => [
                 'type'       => 'box',
                 'layout'     => 'vertical',
@@ -228,6 +262,61 @@ class MessageService
                         'color' => '#888888',
                         'wrap'  => true,
                     ]
+                ]
+            ]
+        ];
+
+        // 只有第一張英雄卡片需要 Header，後續的卡片不需要，讓畫面更簡潔
+        if (!$isSubsequent)
+        {
+            $bubble['header'] = [
+                'type'            => 'box',
+                'layout'          => 'vertical',
+                'backgroundColor' => $themeColor,
+                'paddingAll'      => '20px',
+                'contents'        => [
+                    [
+                        'type'   => 'text',
+                        'text'   => $title,
+                        'weight' => 'bold',
+                        'size'   => 'xl',
+                        'color'  => '#ffffff',
+                    ],
+                    [
+                        'type'  => 'text',
+                        'text'  => 'Hero List',
+                        'size'  => 'sm',
+                        'color' => '#ffffffcc'
+                    ]
+                ],
+            ];
+        }
+
+        return $bubble;
+    }
+
+    private function buildStep(string $stepNumber, string $text): array
+    {
+        return [
+            'type'     => 'box',
+            'layout'   => 'baseline',
+            'spacing'  => 'md',
+            'contents' => [
+                [
+                    'type'   => 'text',
+                    'text'   => $stepNumber . '.',
+                    'flex'   => 1,
+                    'size'   => 'md',
+                    'weight' => 'bold',
+                    'color'  => '#00B900',
+                ],
+                [
+                    'type'  => 'text',
+                    'text'  => $text,
+                    'flex'  => 8,
+                    'wrap'  => true,
+                    'size'  => 'sm',
+                    'color' => '#666666',
                 ]
             ]
         ];

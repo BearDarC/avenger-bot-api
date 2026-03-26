@@ -14,13 +14,6 @@ use Illuminate\Support\Str;
 
 class CommandService
 {
-    public $messageJoinOrFollow =
-        '📜歡迎加入 - 復仇者聯盟' . "\r\n" .
-        '📜請問喜歡哪位英雄' . "\r\n" .
-        '📜請輸入他的號碼吧' . "\r\n" .
-        '📜他將為您準備服務' . "\r\n" .
-        '📜請輸入 \'選角 英雄編號\'' . "\r\n" .
-        '📜選完後可用 \'?\' 查詢指令' . "\r\n";
     public $issue = [
         '?'    => [
             '🧾查英雄編號:' => '秀角',
@@ -116,7 +109,7 @@ class CommandService
                     'status' => 'UNCHOICE',
                 ]);
 
-                $this->sendWelcomeMsg($lineEventsRequestData, $this->messageJoinOrFollow, $this->hero, $this->quickReply_1);
+                $this->sendWelcomeMsg($lineEventsRequestData, $this->hero, $this->quickReply_1);
                 break;
             case 'leave':
             case 'unfollow':
@@ -418,9 +411,9 @@ class CommandService
         $messageService->replyBattleLogFlexMsg($msg, $logs, $quickReply, $infoData);
     }
 
-    public function sendWelcomeMsg($msg, $welcomeText, $heroList, $quickReply = [])
+    public function sendWelcomeMsg($msg, $heroList, $quickReply = [])
     {
         $messageService = new MessageService();
-        $messageService->replyWelcomeMsg($msg, $welcomeText, $heroList, $quickReply);
+        $messageService->replyWelcomeMsg($msg, $heroList, $quickReply);
     }
 }
