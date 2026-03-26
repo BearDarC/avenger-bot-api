@@ -132,38 +132,51 @@ class MessageService
 
     private function buildCommandBubble(string $category, array $commands): array
     {
+        $title       = ($category === '?') ? '基本指令' : '打王指令';
+        $subtitle    = 'Commands Info';
+        $buttonLabel = ($category === '?') ? '試試手氣 (抽)' : '挑戰惡勢力 (打王)';
+        $buttonText  = ($category === '?') ? '抽' : '打王';
+        $themeColor  = ($category === '?') ? '#009688' : '#FF9800'; // Teal & Orange 主題色
+
         $commandRows = [];
         foreach ($commands as $label => $text)
         {
-            $commandRows[] = [
-                'type'     => 'box',
-                'layout'   => 'baseline',
-                'spacing'  => 'md',
-                'contents' => [
-                    [
-                        'type'   => 'text',
-                        'text'   => $label,
-                        'flex'   => 4,
-                        'size'   => 'sm',
-                        'color'  => '#888888',
-                        'weight' => 'bold',
-                    ],
-                    [
-                        'type'  => 'text',
-                        'text'  => $text,
-                        'flex'  => 6,
-                        'size'  => 'sm',
-                        'color' => '#333333',
-                        'wrap'  => true, // 確保長字串會換行
-                    ],
-                ],
-            ];
-        }
+            // 智慧判斷：如果左邊的字不包含 ':'，代表這行是「兩個指令並排」(例如：攻擊 / 治療)
+            $isCommandPair = !str_contains($label, ':');
 
-        $title      = ($category === '?') ? '基本指令' : '打王指令';
-        $subtitle   = 'Commands Info';
-        $buttonText = ($category === '?') ? '抽' : $category;
-        $themeColor = ($category === '?') ? '#009688' : '#FF9800'; // Teal & Orange 主題色
+            if ($isCommandPair)
+            {
+                $commandRows[] = [
+                    'type'     => 'box',
+                    'layout'   => 'horizontal',
+                    'spacing'  => 'lg',
+                    'contents' => [
+                        $this->buildCommandTag($label, $themeColor, 1),
+                        $this->buildCommandTag($text, $themeColor, 1),
+                    ],
+                ];
+            }
+            else
+            {
+                $commandRows[] = [
+                    'type'       => 'box',
+                    'layout'     => 'horizontal',
+                    'spacing'    => 'md',
+                    'alignItems' => 'center',
+                    'contents'   => [
+                        [
+                            'type'  => 'text',
+                            'text'  => $label,
+                            'flex'  => 5,
+                            'size'  => 'sm',
+                            'color' => '#666666',
+                            'wrap'  => true,
+                        ],
+                        $this->buildCommandTag($text, $themeColor, 7),
+                    ],
+                ];
+            }
+        }
 
         return [
             'type'   => 'bubble',
@@ -191,7 +204,7 @@ class MessageService
             'body'   => [
                 'type'       => 'box',
                 'layout'     => 'vertical',
-                'spacing'    => 'lg',
+                'spacing'    => 'md',
                 'paddingAll' => '20px',
                 'contents'   => $commandRows,
             ],
@@ -206,12 +219,49 @@ class MessageService
                         'color'  => $themeColor, // 按鈕顏色與 Header 主題色呼應
                         'action' => [
                             'type'  => 'message',
-                            'label' => $buttonText,
+                            'label' => $buttonLabel,
                             'text'  => $buttonText,
                         ],
                     ],
                 ],
             ],
+        ];
+    }
+
+    private function buildCommandTag(string $text, string $themeColor, int $flex = 1): array
+    {
+        // 特殊處理 '參照以下'，讓它變回普通說明文字，而不是一個可以按的指令標籤
+        if ($text === '參照以下')
+        {
+            return [
+                'type'   => 'text',
+                'text'   => $text,
+                'flex'   => $flex,
+                'size'   => 'sm',
+                'color'  => '#aaaaaa',
+                'align'  => 'center',
+                'weight' => 'bold',
+            ];
+        }
+
+        return [
+            'type'            => 'box',
+            'layout'          => 'vertical',
+            'flex'            => $flex,
+            'backgroundColor' => '#f4f4f4',
+            'cornerRadius'    => 'md',
+            'paddingAll'      => '8px',
+            'contents'        => [
+                [
+                    'type'   => 'text',
+                    'text'   => $text,
+                    'size'   => 'sm',
+                    'color'  => $themeColor,
+                    'weight' => 'bold',
+                    'align'  => 'center',
+                    'wrap'   => true,
+                ]
+            ]
         ];
     }
 
