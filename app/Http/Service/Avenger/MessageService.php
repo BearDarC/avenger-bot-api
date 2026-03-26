@@ -429,4 +429,89 @@ class MessageService
             ]
         ];
     }
+
+    public function replyBattleLogFlexMsg($msg, array $logs, $quickReply)
+    {
+        $logContents = [];
+        foreach ($logs as $index => $log)
+        {
+            $logContents[] = [
+                'type'     => 'box',
+                'layout'   => 'horizontal',
+                'spacing'  => 'md',
+                'margin'   => $index === 0 ? 'none' : 'lg',
+                'contents' => [
+                    [
+                        // 戰鬥紀錄左側的紅色裝飾小直條
+                        'type'            => 'box',
+                        'layout'          => 'vertical',
+                        'width'           => '4px',
+                        'backgroundColor' => '#E53935',
+                        'cornerRadius'    => '2px',
+                        'contents'        => [['type' => 'filler']]
+                    ],
+                    [
+                        'type'  => 'text',
+                        'text'  => $log,
+                        'flex'  => 1,
+                        'size'  => 'sm',
+                        'color' => '#333333',
+                        'wrap'  => true,
+                    ]
+                ]
+            ];
+        }
+
+        $flexContent = [
+            'type'   => 'bubble',
+            'header' => [
+                'type'            => 'box',
+                'layout'          => 'vertical',
+                'backgroundColor' => '#E53935', // 戰鬥紅主題色
+                'paddingAll'      => '20px',
+                'contents'        => [
+                    [
+                        'type'   => 'text',
+                        'text'   => '戰鬥紀錄',
+                        'weight' => 'bold',
+                        'size'   => 'xl',
+                        'color'  => '#ffffff',
+                    ],
+                    [
+                        'type'  => 'text',
+                        'text'  => 'Battle Log',
+                        'size'  => 'sm',
+                        'color' => '#ffffffcc'
+                    ]
+                ],
+            ],
+            'body'   => [
+                'type'       => 'box',
+                'layout'     => 'vertical',
+                'paddingAll' => '20px',
+                'contents'   => $logContents,
+            ]
+        ];
+
+        $message = [
+            'type'       => 'flex',
+            'altText'    => '戰鬥紀錄',
+            'contents'   => $flexContent,
+            'quickReply' => $this->quickReply($quickReply),
+        ];
+
+        $body = [
+            'replyToken' => $msg->getReplyToken(),
+            'messages'   => [$message],
+        ];
+
+        $this->client->request(
+            'POST',
+            ($this->address . '/reply'),
+            [
+                'headers' => $this->headers,
+                'body'    => json_encode($body)
+            ]
+        );
+    }
 }

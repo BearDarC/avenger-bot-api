@@ -291,8 +291,15 @@ class CommandService
                     break;
                 case '打王':
                     if ($content) return;
-                    $text = $battleService->startBattle($user_id, $text);
-                    $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_2);
+                    $logs = $battleService->startBattle($user_id, $text);
+                    if (is_array($logs))
+                    {
+                        $this->sendBattleLogFlexMsg($lineEventsRequestData, $logs, $this->quickReply_2);
+                    }
+                    else
+                    {
+                        $this->sendTextMsg($lineEventsRequestData, $logs, $this->quickReply_2);
+                    }
                     break;
                 case '資訊':
                     if ($content) return;
@@ -312,8 +319,15 @@ class CommandService
                 case '防禦':
                 case '大招':
                     if ($content) return;
-                    $text = $battleService->executeAction($command, $user_id, $text);
-                    $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_2);
+                    $logs = $battleService->executeAction($command, $user_id, $text);
+                    if (is_array($logs))
+                    {
+                        $this->sendBattleLogFlexMsg($lineEventsRequestData, $logs, $this->quickReply_2);
+                    }
+                    else
+                    {
+                        $this->sendTextMsg($lineEventsRequestData, $logs, $this->quickReply_2);
+                    }
                     break;
             }
         }
@@ -398,5 +412,11 @@ class CommandService
     {
         $messageService = new MessageService();
         $messageService->replyInfoFlexMsg($msg, $infoData, $quickReply);
+    }
+
+    public function sendBattleLogFlexMsg($msg, $logs, $quickReply = [])
+    {
+        $messageService = new MessageService();
+        $messageService->replyBattleLogFlexMsg($msg, $logs, $quickReply);
     }
 }
