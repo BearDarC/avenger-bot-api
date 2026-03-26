@@ -53,7 +53,12 @@ class BattleService
             $boss_name = BossListModel::find($info_user_boss->boss_id)?->name;
             if ($info_user_boss->boss_action == 'DEATH' && $info_user_boss->boss_health == 0)
             {
-                $boss_base = BossLevelModel::find($info_user_boss->boss_level_id + 1);
+                // 尋找下一等級的 Boss 資料
+                $nextLevelBoss = BossLevelModel::find($info_user_boss->boss_level_id + 1);
+
+                // 如果沒有下一級了 (代表已經滿等)，就維持當前的最高等級
+                $boss_base = $nextLevelBoss ? $nextLevelBoss : BossLevelModel::find($info_user_boss->boss_level_id);
+
                 $info_user_boss->update([
                     'boss_level_id'   => $boss_base->id,
                     'boss_health'     => $boss_base->health,
