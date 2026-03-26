@@ -262,7 +262,7 @@ class MessageService
 
     private function buildHeroListBubble(string $title, array $heroChunk): array
     {
-        $themeColor = '#00B900'; // 使用一個友善的綠色
+        $themeColor = '#00B900';
 
         $heroRows = [];
         foreach ($heroChunk as $heroString)
