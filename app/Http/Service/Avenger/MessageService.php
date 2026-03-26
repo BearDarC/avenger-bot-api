@@ -100,88 +100,23 @@ class MessageService
 
     public function replyFlexMsg($msg, $issue)
     {
-        $data = [];
-        foreach ($issue as $k => $v)
+        $carouselContents = [];
+        foreach ($issue as $category => $commands)
         {
-            $tmp = [];
-            foreach ($v as $k1 => $v1)
-            {
-                $tmp[] = [
-                    'type'     => 'box',
-                    'layout'   => 'baseline',
-                    'spacing'  => 'xs',
-                    'contents' => [
-                        [
-                            'type' => 'text',
-                            'text' => $k1,
-                        ],
-                        [
-                            'type' => 'text',
-                            'text' => $v1,
-                        ],
-                    ],
-                ];
-            }
-            $data[] = [
-                'type'   => 'bubble',
-                'header' => [
-                    'type'            => 'box',
-                    'layout'          => 'horizontal',
-                    'height'          => '60px',
-                    'backgroundColor' => '#FF9224',
-                    'alignItems'      => 'center',
-                    'contents'        => [
-                        [
-                            'type'   => 'text',
-                            'text'   => $k == '?' ? '基本指令說明' : '打王指令說明',
-                            'weight' => 'bold',
-                            'size'   => 'md',
-                            'color'  => '#ffffff',
-                        ],
-                    ],
-                ],
-                'body'   => [
-                    'type'     => 'box',
-                    'layout'   => 'vertical',
-                    'contents' => [
-                        [
-                            'type'     => 'box',
-                            'layout'   => 'vertical',
-                            'margin'   => 'xs',
-                            'spacing'  => 'xs',
-                            'contents' => $tmp,
-                        ],
-                    ],
-                ],
-                'footer' => [
-                    'type'     => 'box',
-                    'layout'   => 'vertical',
-                    'spacing'  => 'xs',
-                    'contents' => [
-                        [
-                            'type'   => 'button',
-                            'style'  => 'primary',
-                            'height' => 'xs',
-                            'color'  => '#FFBB77',
-                            'action' => [
-                                'type'  => 'message',
-                                'label' => $k == '?' ? '抽' : $k,
-                                'text'  => $k == '?' ? '抽' : $k,
-                            ],
-                        ],
-                    ],
-                ],
-            ];
+            $carouselContents[] = $this->buildCommandBubble($category, $commands);
         }
-        $body['replyToken'] = $msg->getReplyToken();
-        $body['messages']   = [
-            [
-                'type'     => 'flex',
-                'altText'  => '指令說明',
-                'contents' => [
-                    'type'     => 'carousel',
-                    'contents' => $data,
-                ],
+
+        $body = [
+            'replyToken' => $msg->getReplyToken(),
+            'messages'   => [
+                [
+                    'type'     => 'flex',
+                    'altText'  => '指令說明',
+                    'contents' => [
+                        'type'     => 'carousel',
+                        'contents' => $carouselContents,
+                    ],
+                ]
             ]
         ];
 
@@ -193,6 +128,91 @@ class MessageService
                 'body'    => json_encode($body)
             ]
         );
+    }
+
+    private function buildCommandBubble(string $category, array $commands): array
+    {
+        $commandRows = [];
+        foreach ($commands as $label => $text)
+        {
+            $commandRows[] = [
+                'type'     => 'box',
+                'layout'   => 'baseline',
+                'spacing'  => 'md',
+                'contents' => [
+                    [
+                        'type'   => 'text',
+                        'text'   => $label,
+                        'flex'   => 4,
+                        'size'   => 'sm',
+                        'color'  => '#888888',
+                        'weight' => 'bold',
+                    ],
+                    [
+                        'type'  => 'text',
+                        'text'  => $text,
+                        'flex'  => 6,
+                        'size'  => 'sm',
+                        'color' => '#333333',
+                        'wrap'  => true, // 確保長字串會換行
+                    ],
+                ],
+            ];
+        }
+
+        $title      = ($category === '?') ? '基本指令' : '打王指令';
+        $subtitle   = 'Commands Info';
+        $buttonText = ($category === '?') ? '抽' : $category;
+        $themeColor = ($category === '?') ? '#009688' : '#FF9800'; // Teal & Orange 主題色
+
+        return [
+            'type'   => 'bubble',
+            'header' => [
+                'type'            => 'box',
+                'layout'          => 'vertical',
+                'backgroundColor' => $themeColor,
+                'paddingAll'      => '20px',
+                'contents'        => [
+                    [
+                        'type'   => 'text',
+                        'text'   => $title,
+                        'weight' => 'bold',
+                        'size'   => 'xl',
+                        'color'  => '#ffffff',
+                    ],
+                    [
+                        'type'  => 'text',
+                        'text'  => $subtitle,
+                        'size'  => 'sm',
+                        'color' => '#ffffffcc'
+                    ]
+                ],
+            ],
+            'body'   => [
+                'type'       => 'box',
+                'layout'     => 'vertical',
+                'spacing'    => 'lg',
+                'paddingAll' => '20px',
+                'contents'   => $commandRows,
+            ],
+            'footer' => [
+                'type'       => 'box',
+                'layout'     => 'vertical',
+                'paddingAll' => '20px',
+                'contents'   => [
+                    [
+                        'type'   => 'button',
+                        'style'  => 'primary',
+                        'color'  => $themeColor, // 按鈕顏色與 Header 主題色呼應
+                        'action' => [
+                            'type'  => 'message',
+                            'label' => $buttonText,
+                            'text'  => $buttonText,
+                        ],
+                    ],
+                ],
+            ],
+        ];
     }
 
     public function getImageContent($msg_id)
