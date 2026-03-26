@@ -73,7 +73,7 @@ class BattleService
             }
             else
             {
-                $text .= '邪惡已降臨！';
+                $text = [$text . '邪惡已降臨！'];
             }
         }
         return $text;
