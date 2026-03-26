@@ -211,9 +211,10 @@ class MessageService
         $flexContent = $this->buildInfoFlexContent($infoData);
 
         $message = [
-            'type'     => 'flex',
-            'altText'  => '戰鬥資訊',
-            'contents' => $flexContent,
+            'type'       => 'flex',
+            'altText'    => '戰鬥資訊',
+            'contents'   => $flexContent,
+            'quickReply' => $this->quickReply($quickReply),
         ];
 
         // 確保 QuickReply 有內容才塞進去，避免 LINE API 報錯
