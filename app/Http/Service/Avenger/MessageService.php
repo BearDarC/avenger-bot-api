@@ -210,16 +210,20 @@ class MessageService
     {
         $flexContent = $this->buildInfoFlexContent($infoData);
 
+        $message = [
+            'type'     => 'flex',
+            'altText'  => '戰鬥資訊',
+            'contents' => $flexContent,
+        ];
+
+        // 確保 QuickReply 有內容才塞進去，避免 LINE API 報錯
+        if (!empty($quickReply)) {
+            $message['quickReply'] = $this->quickReply($quickReply);
+        }
+
         $body = [
             'replyToken' => $msg->getReplyToken(),
-            'messages'   => [
-                [
-                    'type'     => 'flex',
-                    'altText'  => '戰鬥資訊',
-                    'contents' => $flexContent,
-                    'quickReply' => $this->quickReply($quickReply),
-                ]
-            ],
+            'messages'   => [$message],
         ];
 
         $this->client->request(
@@ -302,6 +306,24 @@ class MessageService
 
     private function buildProgressBar(string $label, int $current, int $max, string $color, int $percentage): array
     {
+        $percentage = max(0, min(100, $percentage)); // 確保百分比在 0 ~ 100 之間
+
+        $barContents = [];
+        if ($percentage > 0) {
+            $barContents[] = [
+                'type' => 'box',
+                'layout' => 'vertical',
+                'height' => '100%',
+                'width' => $percentage . '%',
+                'backgroundColor' => $color,
+                'cornerRadius' => '10px',
+                'contents' => [ ['type' => 'filler'] ] // 👈 關鍵：LINE 規定 box 裡面一定要有 contents，不能是空的！
+            ];
+        } else {
+            // 如果是 0%，外層的背景框還是需要有一個填充物才不會報錯
+            $barContents[] = ['type' => 'filler'];
+        }
+
         return [
             'type' => 'box',
             'layout' => 'vertical',
@@ -333,16 +355,7 @@ class MessageService
                     'height' => '20px',
                     'backgroundColor' => '#f0f0f0',
                     'cornerRadius' => '10px',
-                    'contents' => [
-                        [
-                            'type' => 'box',
-                            'layout' => 'vertical',
-                            'height' => '100%',
-                            'width' => max(0, $percentage) . '%',
-                            'backgroundColor' => $color,
-                            'cornerRadius' => '10px'
-                        ]
-                    ]
+                    'contents' => $barContents
                 ]
             ]
         ];
