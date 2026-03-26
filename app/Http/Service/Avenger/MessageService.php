@@ -430,79 +430,88 @@ class MessageService
         ];
     }
 
-    public function replyBattleLogFlexMsg($msg, array $logs, $quickReply)
+    public function replyBattleLogFlexMsg($msg, array $logs, $quickReply, $infoData = null)
     {
-        $logContents = [];
+        // 如果有要附加資訊卡片，戰鬥紀錄最多只能用 4 個氣泡 (保留 1 個空間給資訊)
+        $maxLogs = $infoData ? 4 : 5;
+
+        // LINE API 限制一次回覆最多 5 個訊息
+        // 為了系統穩定，如果紀錄超過上限，將後面的文字合併
+        if (count($logs) > $maxLogs)
+        {
+            $firstPart = array_slice($logs, 0, $maxLogs - 1);
+            $rest      = array_slice($logs, $maxLogs - 1);
+            $logs      = $firstPart;
+            $logs[]    = implode("\r\n", $rest);
+        }
+
+        $messages = [];
         foreach ($logs as $index => $log)
         {
-            $logContents[] = [
-                'type'     => 'box',
-                'layout'   => 'horizontal',
-                'spacing'  => 'md',
-                'margin'   => $index === 0 ? 'none' : 'lg',
-                'contents' => [
-                    [
-                        // 戰鬥紀錄左側的紅色裝飾小直條
-                        'type'            => 'box',
-                        'layout'          => 'vertical',
-                        'width'           => '4px',
-                        'backgroundColor' => '#E53935',
-                        'cornerRadius'    => '2px',
-                        'contents'        => [['type' => 'filler']]
-                    ],
-                    [
-                        'type'  => 'text',
-                        'text'  => $log,
-                        'flex'  => 1,
-                        'size'  => 'sm',
-                        'color' => '#333333',
-                        'wrap'  => true,
+            $isLast = ($index === count($logs) - 1);
+
+            $flexContent = [
+                'type' => 'bubble',
+                'body' => [
+                    'type'       => 'box',
+                    'layout'     => 'horizontal',
+                    'spacing'    => 'md',
+                    'paddingAll' => '16px', // 獨立氣泡稍微縮小內距，更精緻
+                    'contents'   => [
+                        [
+                            'type'            => 'box',
+                            'layout'          => 'vertical',
+                            'width'           => '4px',
+                            'backgroundColor' => '#E53935', // 左側紅色裝飾條
+                            'cornerRadius'    => '2px',
+                            'contents'        => [['type' => 'filler']]
+                        ],
+                        [
+                            'type'  => 'text',
+                            'text'  => $log,
+                            'flex'  => 1,
+                            'size'  => 'sm',
+                            'color' => '#333333',
+                            'wrap'  => true,
+                        ]
                     ]
                 ]
             ];
+
+            $message = [
+                'type'     => 'flex',
+                'altText'  => '戰鬥紀錄',
+                'contents' => $flexContent,
+            ];
+
+            // 如果沒有資訊卡片，才把 QuickReply 綁在最後一筆戰鬥紀錄上
+            if ($isLast && !$infoData && !empty($quickReply))
+            {
+                $message['quickReply'] = $this->quickReply($quickReply);
+            }
+
+            $messages[] = $message;
         }
 
-        $flexContent = [
-            'type'   => 'bubble',
-            'header' => [
-                'type'            => 'box',
-                'layout'          => 'vertical',
-                'backgroundColor' => '#E53935', // 戰鬥紅主題色
-                'paddingAll'      => '20px',
-                'contents'        => [
-                    [
-                        'type'   => 'text',
-                        'text'   => '戰鬥紀錄',
-                        'weight' => 'bold',
-                        'size'   => 'xl',
-                        'color'  => '#ffffff',
-                    ],
-                    [
-                        'type'  => 'text',
-                        'text'  => 'Battle Log',
-                        'size'  => 'sm',
-                        'color' => '#ffffffcc'
-                    ]
-                ],
-            ],
-            'body'   => [
-                'type'       => 'box',
-                'layout'     => 'vertical',
-                'paddingAll' => '20px',
-                'contents'   => $logContents,
-            ]
-        ];
+        // 組合最後的資訊面板
+        if ($infoData)
+        {
+            $infoMessage = [
+                'type'     => 'flex',
+                'altText'  => '戰鬥資訊',
+                'contents' => $this->buildInfoFlexContent($infoData),
+            ];
 
-        $message = [
-            'type'       => 'flex',
-            'altText'    => '戰鬥紀錄',
-            'contents'   => $flexContent,
-            'quickReply' => $this->quickReply($quickReply),
-        ];
+            if (!empty($quickReply))
+            {
+                $infoMessage['quickReply'] = $this->quickReply($quickReply);
+            }
+            $messages[] = $infoMessage;
+        }
 
         $body = [
             'replyToken' => $msg->getReplyToken(),
-            'messages'   => [$message],
+            'messages'   => $messages,
         ];
 
         $this->client->request(

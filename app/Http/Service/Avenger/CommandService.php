@@ -294,7 +294,8 @@ class CommandService
                     $logs = $battleService->startBattle($user_id, $text);
                     if (is_array($logs))
                     {
-                        $this->sendBattleLogFlexMsg($lineEventsRequestData, $logs, $this->quickReply_2);
+                        $infoData = $battleService->getInfo($user_id, $text);
+                        $this->sendBattleLogFlexMsg($lineEventsRequestData, $logs, $this->quickReply_2, $infoData);
                     }
                     else
                     {
@@ -322,7 +323,8 @@ class CommandService
                     $logs = $battleService->executeAction($command, $user_id, $text);
                     if (is_array($logs))
                     {
-                        $this->sendBattleLogFlexMsg($lineEventsRequestData, $logs, $this->quickReply_2);
+                        $infoData = $battleService->getInfo($user_id, $text);
+                        $this->sendBattleLogFlexMsg($lineEventsRequestData, $logs, $this->quickReply_2, $infoData);
                     }
                     else
                     {
@@ -414,9 +416,9 @@ class CommandService
         $messageService->replyInfoFlexMsg($msg, $infoData, $quickReply);
     }
 
-    public function sendBattleLogFlexMsg($msg, $logs, $quickReply = [])
+    public function sendBattleLogFlexMsg($msg, $logs, $quickReply = [], $infoData = null)
     {
         $messageService = new MessageService();
-        $messageService->replyBattleLogFlexMsg($msg, $logs, $quickReply);
+        $messageService->replyBattleLogFlexMsg($msg, $logs, $quickReply, $infoData);
     }
 }
