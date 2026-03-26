@@ -445,6 +445,9 @@ class MessageService
             $logs[]    = implode("\r\n", $rest);
         }
 
+        $heroName = $infoData['hero']['name'] ?? null;
+        $bossName = $infoData['boss']['name'] ?? null;
+
         $messages = [];
         foreach ($logs as $index => $log)
         {
@@ -467,12 +470,10 @@ class MessageService
                             'contents'        => [['type' => 'filler']]
                         ],
                         [
-                            'type'  => 'text',
-                            'text'  => $log,
-                            'flex'  => 1,
-                            'size'  => 'sm',
-                            'color' => '#333333',
-                            'wrap'  => true,
+                            'type'     => 'text',
+                            'flex'     => 1,
+                            'wrap'     => true,
+                            'contents' => $this->buildLogTextSpans($log, $heroName, $bossName),
                         ]
                     ]
                 ]
@@ -522,5 +523,61 @@ class MessageService
                 'body'    => json_encode($body)
             ]
         );
+    }
+
+    /**
+     * 自動捕捉英雄與 Boss 的名字，並套用專屬的顏色與粗體
+     */
+    private function buildLogTextSpans(string $log, ?string $heroName, ?string $bossName): array
+    {
+        $contents = [];
+
+        $searchPatterns = [];
+        if (!empty($heroName)) $searchPatterns[] = preg_quote($heroName, '/');
+        if (!empty($bossName)) $searchPatterns[] = preg_quote($bossName, '/');
+
+        // 如果沒有抓到名字，直接回傳放大的普通文字
+        if (empty($searchPatterns))
+        {
+            return [['type' => 'span', 'text' => $log, 'size' => 'md', 'color' => '#333333']];
+        }
+
+        $pattern = '/(' . implode('|', $searchPatterns) . ')/';
+        $parts   = preg_split($pattern, $log, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+
+        foreach ($parts as $part)
+        {
+            if ($part === $heroName)
+            {
+                $contents[] = [
+                    'type'   => 'span',
+                    'text'   => $part,
+                    'color'  => '#1976D2', // 英雄用顯眼的藍色
+                    'weight' => 'bold',
+                    'size'   => 'md',
+                ];
+            }
+            elseif ($part === $bossName)
+            {
+                $contents[] = [
+                    'type'   => 'span',
+                    'text'   => $part,
+                    'color'  => '#D32F2F', // Boss用顯眼的紅色
+                    'weight' => 'bold',
+                    'size'   => 'md',
+                ];
+            }
+            else
+            {
+                $contents[] = [
+                    'type'  => 'span',
+                    'text'  => $part,
+                    'color' => '#333333',
+                    'size'  => 'md',
+                ];
+            }
+        }
+
+        return $contents;
     }
 }
