@@ -132,7 +132,7 @@ class LineEventsRequestEntity
         $lineEventsRequestEntity->setWebhookEventId($lineEventsRequestData['webhookEventId']);
         $lineEventsRequestEntity->setDeliveryContext($lineEventsRequestData['deliveryContext']);
         $lineEventsRequestEntity->setSource($lineEventsRequestData['source']);
-        $lineEventsRequestEntity->setReplyToken($lineEventsRequestData['replyToken']);
+        $lineEventsRequestEntity->setReplyToken($lineEventsRequestData['replyToken'] ?? '');
         $lineEventsRequestEntity->setMode($lineEventsRequestData['mode']);
 
         return $lineEventsRequestEntity;
