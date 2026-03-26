@@ -206,7 +206,7 @@ class MessageService
         if ($result->getStatusCode() == 200) return $result->getBody();
     }
 
-    public function replyInfoFlexMsg($msg, $infoData, $quickReplyItems)
+    public function replyInfoFlexMsg($msg, $infoData, $quickReply)
     {
         $flexContent = $this->buildInfoFlexContent($infoData);
 
@@ -217,14 +217,10 @@ class MessageService
                     'type'     => 'flex',
                     'altText'  => '戰鬥資訊',
                     'contents' => $flexContent,
+                    'quickReply' => $this->quickReply($quickReply),
                 ]
             ],
         ];
-
-        if (!empty($quickReplyItems))
-        {
-            $body['messages'][0]['quickReply'] = $this->quickReply($quickReplyItems);
-        }
 
         $this->client->request(
             'POST',
