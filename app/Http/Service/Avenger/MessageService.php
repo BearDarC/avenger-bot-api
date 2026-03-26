@@ -205,4 +205,150 @@ class MessageService
 
         if ($result->getStatusCode() == 200) return $result->getBody();
     }
+
+    public function replyInfoFlexMsg($msg, $infoData, $quickReplyItems)
+    {
+        $flexContent = $this->buildInfoFlexContent($infoData);
+
+        $body = [
+            'replyToken' => $msg->getReplyToken(),
+            'messages'   => [
+                [
+                    'type'     => 'flex',
+                    'altText'  => '戰鬥資訊',
+                    'contents' => $flexContent,
+                ]
+            ],
+        ];
+
+        if (!empty($quickReplyItems))
+        {
+            $body['messages'][0]['quickReply'] = $this->quickReply($quickReplyItems);
+        }
+
+        $this->client->request(
+            'POST',
+            ($this->address . '/reply'),
+            [
+                'headers' => $this->headers,
+                'body'    => json_encode($body)
+            ]
+        );
+    }
+
+    private function buildInfoFlexContent(array $infoData): array
+    {
+        $heroData = $infoData['hero'];
+        $bossData = $infoData['boss'];
+
+        return [
+            'type' => 'carousel',
+            'contents' => [
+                $this->buildCharacterBubble($heroData, '#66a3ff', 'Hero'), // 藍色代表英雄
+                $this->buildCharacterBubble($bossData, '#cc3300', 'Boss'), // 紅色代表 Boss
+            ]
+        ];
+    }
+
+    private function buildCharacterBubble(array $characterData, string $themeColor, string $type): array
+    {
+        $healthPercentage = ($characterData['health_max'] > 0) ? floor(($characterData['health_current'] / $characterData['health_max']) * 100) : 0;
+        $ragePercentage = floor(($characterData['rage_current'] / 100) * 100); // 怒氣最大值固定為 100
+
+        return [
+            'type' => 'bubble',
+            'header' => [
+                'type' => 'box',
+                'layout' => 'vertical',
+                'contents' => [
+                    [
+                        'type' => 'text',
+                        'text' => "{$type}: {$characterData['name']}",
+                        'weight' => 'bold',
+                        'size' => 'xl',
+                        'color' => '#ffffff'
+                    ],
+                    [
+                        'type' => 'text',
+                        'text' => 'Level: ' . $characterData['level'],
+                        'size' => 'sm',
+                        'color' => '#ffffffcc'
+                    ]
+                ],
+                'backgroundColor' => $themeColor,
+                'paddingAll' => '20px'
+            ],
+            'body' => [
+                'type' => 'box',
+                'layout' => 'vertical',
+                'spacing' => 'lg',
+                'contents' => [
+                    // Health Bar
+                    $this->buildProgressBar(
+                        'Health',
+                        $characterData['health_current'],
+                        $characterData['health_max'],
+                        '#4CAF50', // 綠色
+                        $healthPercentage
+                    ),
+                    // Rage Bar
+                    $this->buildProgressBar(
+                        'Rage',
+                        $characterData['rage_current'],
+                        100, // 怒氣最大值固定為 100
+                        '#FFC107', // 琥珀色
+                        $ragePercentage
+                    )
+                ]
+            ]
+        ];
+    }
+
+    private function buildProgressBar(string $label, int $current, int $max, string $color, int $percentage): array
+    {
+        return [
+            'type' => 'box',
+            'layout' => 'vertical',
+            'spacing' => 'sm',
+            'contents' => [
+                [
+                    'type' => 'box',
+                    'layout' => 'baseline',
+                    'contents' => [
+                        [
+                            'type' => 'text',
+                            'text' => $label,
+                            'flex' => 2,
+                            'size' => 'sm',
+                            'weight' => 'bold'
+                        ],
+                        [
+                            'type' => 'text',
+                            'text' => "$current / $max",
+                            'flex' => 3,
+                            'size' => 'sm',
+                            'align' => 'end'
+                        ]
+                    ]
+                ],
+                [
+                    'type' => 'box',
+                    'layout' => 'vertical',
+                    'height' => '20px',
+                    'backgroundColor' => '#f0f0f0',
+                    'cornerRadius' => '10px',
+                    'contents' => [
+                        [
+                            'type' => 'box',
+                            'layout' => 'vertical',
+                            'height' => '100%',
+                            'width' => max(0, $percentage) . '%',
+                            'backgroundColor' => $color,
+                            'cornerRadius' => '10px'
+                        ]
+                    ]
+                ]
+            ]
+        ];
+    }
 }

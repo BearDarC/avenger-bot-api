@@ -81,24 +81,31 @@ class BattleService
     public function getInfo(int $userId, string $heroText)
     {
         $info_user_boss = UserBossAbilityModel::findByUserId($userId);
-        $text           = $heroText;
 
-        if ($info_user_boss)
-        {
-            // Get the correct boss name from the user's battle record
-            $boss_name = BossListModel::find($info_user_boss->boss_id)?->name;
-            $base_hero = $info_user_boss->heroLevel->health;
-            $base_boss = $info_user_boss->bossLevel->health;
+        if (!$info_user_boss) {
+            return null;
+        }
 
-            $boss_text = 'Boss: ' . $boss_name . "\r\n" . 'Level: ' . $info_user_boss->boss_level_id . "\r\n" . 'Health: ' . $info_user_boss->boss_health . '/' . $base_boss . "\r\n" . 'Rage: ' . $info_user_boss->boss_rage . "\r\n" . "\r\n";
-            $hero_text = 'Hero: ' . (explode(':', $text)[0]) . "\r\n" . 'Level: ' . $info_user_boss->hero_level_id . "\r\n" . 'Health: ' . $info_user_boss->hero_health . '/' . $base_hero . "\r\n" . 'Rage: ' . $info_user_boss->hero_rage . "\r\n";
-            $text      = $boss_text . $hero_text;
-        }
-        else
-        {
-            $text .= '請先開始戰鬥';
-        }
-        return $text;
+        // Get the correct boss name from the user's battle record
+        $boss_name = BossListModel::find($info_user_boss->boss_id)?->name;
+        $hero_name = explode(':', $heroText)[0];
+
+        return [
+            'hero' => [
+                'name' => $hero_name,
+                'level' => $info_user_boss->hero_level_id,
+                'health_current' => $info_user_boss->hero_health,
+                'health_max' => $info_user_boss->heroLevel->health,
+                'rage_current' => $info_user_boss->hero_rage,
+            ],
+            'boss' => [
+                'name' => $boss_name,
+                'level' => $info_user_boss->boss_level_id,
+                'health_current' => $info_user_boss->boss_health,
+                'health_max' => $info_user_boss->bossLevel->health,
+                'rage_current' => $info_user_boss->boss_rage,
+            ]
+        ];
     }
 
     public function executeAction(string $command, int $userId, string $heroText)

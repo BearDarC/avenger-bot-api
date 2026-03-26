@@ -294,8 +294,15 @@ class CommandService
                     break;
                 case '資訊':
                     if ($content) return;
-                    $text = $battleService->getInfo($user_id, $text);
-                    $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_2);
+                    $infoData = $battleService->getInfo($user_id, $text);
+                    if ($infoData) {
+                        $this->sendInfoFlexMsg($lineEventsRequestData, $infoData, $this->quickReply_2);
+                    }
+                    else
+                    {
+                        $text .= '請先開始戰鬥';
+                        $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_2);
+                    }
                     break;
                 case '攻擊':
                 case '治療':
@@ -382,5 +389,11 @@ class CommandService
     {
         $messageService = new MessageService();
         $messageService->replyFlexMsg($msg, $issue);
+    }
+
+    public function sendInfoFlexMsg($msg, $infoData, $quickReply = [])
+    {
+        $messageService = new MessageService();
+        $messageService->replyInfoFlexMsg($msg, $infoData, $quickReply);
     }
 }
