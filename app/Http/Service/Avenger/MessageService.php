@@ -166,6 +166,46 @@ class MessageService
         );
     }
 
+    public function replyHeroListFlexMsg($msg, array $heroList, array $quickReply)
+    {
+        $heroBubbles   = [];
+        $chunkedHeroes = array_chunk($heroList, 10); // 每 10 個英雄一個卡片
+
+        foreach ($chunkedHeroes as $index => $chunk)
+        {
+            $title         = "英雄列表";
+            $heroBubbles[] = $this->buildHeroListBubble($title, $chunk);
+        }
+
+        $flexMessage = [
+            'type'     => 'flex',
+            'altText'  => '英雄列表',
+            'contents' => [
+                'type'     => 'carousel',
+                'contents' => $heroBubbles,
+            ]
+        ];
+
+        if (!empty($quickReply))
+        {
+            $flexMessage['quickReply'] = $this->quickReply($quickReply);
+        }
+
+        $body = [
+            'replyToken' => $msg->getReplyToken(),
+            'messages'   => [$flexMessage],
+        ];
+
+        $this->client->request(
+            'POST',
+            ($this->address . '/reply'),
+            [
+                'headers' => $this->headers,
+                'body'    => json_encode($body)
+            ]
+        );
+    }
+
     private function buildWelcomeBubble(): array
     {
         $themeColor = '#00B900'; // Welcome Green

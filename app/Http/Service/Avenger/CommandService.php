@@ -213,8 +213,7 @@ class CommandService
                     $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
                     break;
                 case '秀角':
-                    $text .= implode("\r\n", $this->hero);
-                    $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
+                    $this->sendHeroListFlexMsg($lineEventsRequestData, $this->hero, $this->quickReply_1);
                     break;
                 case '加角':
                     if (!$content)
@@ -424,6 +423,12 @@ class CommandService
     {
         $messageService = new MessageService();
         $messageService->replyWelcomeMsg($msg, $heroList, $quickReply);
+    }
+
+    public function sendHeroListFlexMsg($msg, $heroList, $quickReply = [])
+    {
+        $messageService = new MessageService();
+        $messageService->replyHeroListFlexMsg($msg, $heroList, $quickReply);
     }
 
     public function sendToastFlexMsg($msg, $text, $quickReply = [], $themeColor = '#00B900', $isQuote = false)
