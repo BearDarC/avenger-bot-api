@@ -94,9 +94,13 @@ class CommandService
     public function getHero($channel)
     {
         //英雄喊話
-        $user_id   = UserListModel::where('userId', $channel)->value('id');
-        $hero_id   = UserSelectHeroModel::where('user_id', $user_id)->value('hero_id');
-        $hero_name = HeroModel::where('id', $hero_id)->value('name');
+        $user_id = UserListModel::getIdByLineId($channel);
+        if (!$user_id) return '';
+
+        $hero_id = UserSelectHeroModel::getHeroIdByUserId($user_id);
+        if (!$hero_id) return '';
+
+        $hero_name = HeroModel::find($hero_id)?->name;
         return $hero_name ? ($hero_name . ':' . "\r\n") : '';
     }
 
@@ -120,9 +124,11 @@ class CommandService
                 break;
             case 'leave':
             case 'unfollow':
-                $id = UserListModel::where('userId', $channel)->value('id');
-                UserListModel::where('id', $id)->delete();
-                UserSelectHeroModel::where('user_id', $id)->delete();
+                $id = UserListModel::getIdByLineId($channel);
+                if (!$id) break;
+
+                UserListModel::destroy($id);
+                UserSelectHeroModel::deleteByUserId($id);
                 break;
         }
     }
@@ -155,14 +161,17 @@ class CommandService
             return;
         }
 
-        $status = UserListModel::where('userId', $channel)->value('status');
-        if (($status == 'UNCHOICE' && $command == '選角') || $status)
+        $user = UserListModel::findByLineId($channel);
+
+        // 只有在 user 存在，且 (狀態不是 UNCHOICE 或 指令是'選角') 的情況下才繼續
+        if ($user && ($user->status !== 'UNCHOICE' || $command === '選角'))
         {
-            $user_id = UserListModel::where('userId', $channel)->value('id');
-            if (!in_array($status, ['UNCHOICE', 'ADDING']))
+            $user_id = $user->id;
+            if (!in_array($user->status, ['UNCHOICE', 'ADDING']))
             {
-                UserListModel::where('id', $user_id)->update(['status' => $status]);
-                HeroImageModel::where('user_id', $user_id)->where('status', 'ADDING')->delete();
+                // 當使用者在非 ADDING 狀態下又觸發了其他指令，清除之前可能未完成的圖片上傳狀態
+                UserListModel::updateUserStatus($user_id, $user->status);
+                HeroImageModel::deleteAddingImagesForUser($user_id);
             }
 
             $battleService = new BattleService();
@@ -185,16 +194,24 @@ class CommandService
                     if (count($messageArrry) > 2) return;
                     $key = array_rand($url);
                     $url = $url[$key];
-                    UserSelectHeroModel::where('user_id', $user_id)->update(['image_id' => $key]);
+                    $selection = UserSelectHeroModel::findByUserId($user_id);
+                    if ($selection) {
+                        $selection->update(['image_id' => $key]);
+                    }
                     $this->sendImgMsg($lineEventsRequestData, $url, $this->quickReply_1);
                     break;
                 case '忘記':
                     if ($content) return;
-                    $image_id = UserSelectHeroModel::where('user_id', $user_id)->value('image_id');
-                    $img      = HeroImageModel::select('hero_id', 'image')->where('id', $image_id)->first();
-                    $name     = HeroModel::where('id', $img->hero_id)->value('name');
+                    $image_id = UserSelectHeroModel::getImageIdByUserId($user_id);
+                    if (!$image_id) {
+                        $text .= '沒有圖片可以忘記~';
+                        $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
+                        break;
+                    }
+                    $img      = HeroImageModel::find($image_id);
+                    $name     = HeroModel::find($img->hero_id)?->name;
                     $text     .= (strpos($text, $name, 0) === false) ? '他是誰... 我忘了~' : '我絕對不會忘記...自己的~';
-                    HeroImageModel::where('id', $image_id)->delete();
+                    HeroImageModel::destroy($image_id);
                     Storage::delete($img->image . '.jpg');
                     $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
                     break;
@@ -209,7 +226,7 @@ class CommandService
                     }
                     else
                     {
-                        $tmp  = HeroModel::where('name', $content)->first();
+                        $tmp  = HeroModel::getHeroByName($content);
                         $text .= ($content . ($tmp ? '已在清單中~' : '已新增清單~'));
                         if (!$tmp) HeroModel::create(['name' => $content]);
                     }
@@ -222,14 +239,14 @@ class CommandService
                     }
                     else
                     {
-                        $name = HeroModel::where('id', $content)->value('name');
+                        $name = HeroModel::find($content)?->name;
                         if (!$name)
                         {
                             $text .= '請輸入正確編號~';
                         }
                         else
                         {
-                            $heroSelect = UserSelectHeroModel::where('user_id', $user_id)->first();
+                            $heroSelect = UserSelectHeroModel::findByUserId($user_id);
                             if (!$heroSelect)
                             {
                                 UserSelectHeroModel::create(['user_id' => $user_id, 'hero_id' => $content]);
@@ -237,9 +254,9 @@ class CommandService
                             else
                             {
                                 $heroSelect->update(['hero_id' => $content]);
-                                UserBossAbilityModel::where('user_id', $user_id)->update(['hero_id' => $content]);
+                                UserBossAbilityModel::updateHeroForUser($user_id, $content);
                             }
-                            UserListModel::where('id', $user_id)->update(['status' => 'CHOICE']);
+                            UserListModel::updateUserStatus($user_id, 'CHOICE');
                             $text .= ($name . '即將為你服務~');
                         }
                     }
@@ -252,17 +269,14 @@ class CommandService
                     }
                     else
                     {
-                        $name = HeroModel::where('id', $content)->value('name');
-                        if ($status == 'ADDING')
+                        $name = HeroModel::find($content)?->name;
+                        if ($user->status == 'ADDING')
                         {
-                            HeroImageModel::where('user_id', $user_id)
-                                ->where('status', 'ADDING')
-                                ->update(['hero_id' => $content]);
+                            HeroImageModel::updateHeroForAddingImage($user_id, $content);
                         }
                         else
                         {
-                            UserListModel::where('id', $user_id)
-                                ->update(['status' => 'ADDING']);
+                            UserListModel::updateUserStatus($user_id, 'ADDING');
                             HeroImageModel::create([
                                 'hero_id' => $content,
                                 'user_id' => $user_id,
@@ -301,30 +315,27 @@ class CommandService
         $text           = $this->getHero($channel);
         $messageService = new MessageService();
         $content        = $messageService->getImageContent($lineEventsRequestData->getMessage()['id']);
-        $user           = UserListModel::where('userId', $channel)->first();
+        $user           = UserListModel::findByLineId($channel);
         if ($user->status == 'ADDING')
         {
             $uuid = uniqid();
             Storage::put('/UploadPhoto/' . $uuid . '.jpg', $content);
-            $md5   = md5_file(storage_path('app/UploadPhoto/') . $uuid . '.jpg');
-            $exist = HeroImageModel::where('image', $md5)->count();
+            $md5   = md5_file(storage_path("app/UploadPhoto/{$uuid}.jpg"));
+            $exist = HeroImageModel::existsWithImageHash($md5);
             if (!$exist)
             {
-                Storage::move('/UploadPhoto/' . $uuid . '.jpg', '/UploadPhoto/' . $md5 . '.jpg');
-                HeroImageModel::where('user_id', $user->id)
-                    ->where('status', 'ADDING')
-                    ->update(['image' => $md5, 'status' => 'ADDED']);
-                UserListModel::where('id', $user->id)
-                    ->update(['status' => 'CHOICE']);
-                $hero_id = HeroImageModel::where('image', $md5)->value('hero_id');
-                $name    = HeroModel::where('id', $hero_id)->value('name');
+                Storage::move("/UploadPhoto/{$uuid}.jpg", "/UploadPhoto/{$md5}.jpg");
+                HeroImageModel::finalizeAddingImage($user->id, $md5);
+                UserListModel::updateUserStatus($user->id, 'CHOICE');
+                $hero_id = HeroImageModel::getHeroIdByImageHash($md5);
+                $name    = HeroModel::find($hero_id)?->name;
                 $text    .= '圖已上傳~';
             }
             else
             {
                 $text .= '圖已存在~';
             }
-            Storage::delete('/UploadPhoto/' . $uuid . '.jpg');
+            Storage::delete("/UploadPhoto/{$uuid}.jpg");
             $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
         }
     }

@@ -21,4 +21,24 @@ class UserBossAbilityModel extends Model
     {
         return $this->belongsTo(BossLevelModel::class, 'boss_level_id');
     }
+
+    /**
+     * @param int $userId
+     * @return self|null
+     */
+    public static function findByUserId(int $userId): self|null
+    {
+        // 預設就載入關聯，因為戰鬥邏輯幾乎每次都需要
+        return self::with(['heroLevel', 'bossLevel'])->where('user_id', $userId)->first();
+    }
+
+    /**
+     * @param int $userId
+     * @param int $heroId
+     * @return int
+     */
+    public static function updateHeroForUser(int $userId, int $heroId): int
+    {
+        return self::where('user_id', $userId)->update(['hero_id' => $heroId]);
+    }
 }

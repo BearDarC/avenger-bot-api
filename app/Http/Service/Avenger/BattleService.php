@@ -13,20 +13,26 @@ class BattleService
 {
     public function startBattle(int $userId, string $heroText)
     {
-        $info_user_boss = UserBossAbilityModel::where('user_id', $userId)->first();
-        $boss_name      = BossListModel::where('id', 1)->value('name');
+        $info_user_boss = UserBossAbilityModel::findByUserId($userId); // This already contains the boss_id if a battle exists
         $text           = $heroText;
 
         if (!$info_user_boss)
         {
-            $Hero_base = HeroLevelModel::find(1);
-            $boss_base = BossLevelModel::find(1);
-            $hero_id   = UserSelectHeroModel::where('user_id', $userId)->value('hero_id');
+            // A new battle begins, summon a random boss
+            $randomBoss = BossListModel::inRandomOrder()->first();
+            if (!$randomBoss) {
+                return '沒有可以召喚的BOSS！';
+            }
+            $boss_name = $randomBoss->name;
+
+            $Hero_base = HeroLevelModel::find(1); // Heroes always start at level 1
+            $boss_base = BossLevelModel::find(1); // Bosses always start at level 1
+            $hero_id   = UserSelectHeroModel::getHeroIdByUserId($userId);
             
             $info_user_boss = UserBossAbilityModel::create([
                 'user_id'         => $userId,
                 'hero_id'         => $hero_id,
-                'boss_id'         => 1,
+                'boss_id'         => $randomBoss->id,
                 'hero_level_id'   => 1,
                 'hero_health'     => $Hero_base->health,
                 'hero_exp'        => 0,
@@ -37,7 +43,7 @@ class BattleService
                 'hero_action'     => '',
                 'boss_action'     => 'DAZE',
             ]);
-            UserListModel::where('id', $userId)->update(['status' => 'BATTLE']);
+            UserListModel::updateUserStatus($userId, 'BATTLE');
             $text           = [
                 $text . '邪惡來臨！',
                 'Boss: ' . $boss_name . "\r\n" . 'Level: ' . 1 . "\r\n" . 'Health: ' . $boss_base->health . '/' . $boss_base->health . "\r\n" . 'Rage: ' . $info_user_boss->boss_rage,
@@ -45,6 +51,8 @@ class BattleService
         }
         else
         {
+            // A battle is in progress, get the boss name from the existing record
+            $boss_name = BossListModel::find($info_user_boss->boss_id)?->name;
             if ($info_user_boss->boss_action == 'DEATH' && $info_user_boss->boss_health == 0)
             {
                 $boss_base = BossLevelModel::find($info_user_boss->boss_level_id + 1);
@@ -54,11 +62,12 @@ class BattleService
                     'boss_exp'        => $boss_base->exp,
                     'boss_kill_count' => $info_user_boss->boss_kill_count + 1,
                     'boss_action'     => 'DAZE',
+                    'boss_rage'       => 0, // Reset rage for the new boss
                 ]);
 
                 $text = [
                     $text . '邪惡來臨！',
-                    'Boss: ' . $boss_name . "\r\n" . 'Level: ' . $boss_base->id . "\r\n" . 'Health: ' . $boss_base->health . '/' . $boss_base->health . "\r\n" . 'Rage: ' . $info_user_boss->boss_rage,
+                    'Boss: ' . $boss_name . "\r\n" . 'Level: ' . $boss_base->id . "\r\n" . 'Health: ' . $boss_base->health . '/' . $boss_base->health . "\r\n" . 'Rage: ' . 0,
                 ];
             }
             else
@@ -71,12 +80,13 @@ class BattleService
 
     public function getInfo(int $userId, string $heroText)
     {
-        $info_user_boss = UserBossAbilityModel::with(['heroLevel', 'bossLevel'])->where('user_id', $userId)->first();
-        $boss_name      = BossListModel::where('id', 1)->value('name');
+        $info_user_boss = UserBossAbilityModel::findByUserId($userId);
         $text           = $heroText;
 
         if ($info_user_boss)
         {
+            // Get the correct boss name from the user's battle record
+            $boss_name = BossListModel::find($info_user_boss->boss_id)?->name;
             $base_hero = $info_user_boss->heroLevel->health;
             $base_boss = $info_user_boss->bossLevel->health;
 
@@ -94,15 +104,16 @@ class BattleService
     public function executeAction(string $command, int $userId, string $heroText)
     {
         // Eager Loading：連同 heroLevel 和 bossLevel 關聯一起抓出來
-        $info_user_boss = UserBossAbilityModel::with(['heroLevel', 'bossLevel'])->where('user_id', $userId)->first();
+        $info_user_boss = UserBossAbilityModel::findByUserId($userId);
         if ($info_user_boss && $info_user_boss->boss_action !== 'DEATH')
         {
             // BATTLE準備
-            UserListModel::where('id', $userId)->update(['status' => 'BATTLE']);
+            UserListModel::updateUserStatus($userId, 'BATTLE');
             $hero_base      = $info_user_boss->heroLevel;
             $boss_base      = $info_user_boss->bossLevel;
             $hero_name      = explode(':', $heroText)[0];
-            $boss_name      = BossListModel::where('id', 1)->value('name');
+            // Get the correct boss name from the user's battle record
+            $boss_name      = BossListModel::find($info_user_boss->boss_id)?->name;
 
             // 每次攻擊隨機生成被動觸發機率 (權重總和為 100)
             // 你可以透過調整 rand() 的範圍來控制技能出現的上下限
