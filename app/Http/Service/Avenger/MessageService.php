@@ -82,15 +82,30 @@ class MessageService
 
     public function quickReply($msg)
     {
+        $labelMap = [
+            '?'    => '指令說明',
+            '打王' => '召喚 Boss',
+            '忘記' => '忘記圖片',
+            '秀角' => '英雄列表',
+            '抽'   => '抽張圖片',
+            '攻擊' => '攻擊',
+            '治療' => '治療',
+            '防禦' => '防禦',
+            '大招' => '大招',
+        ];
+
         $result = [];
         foreach ($msg as $k => $v)
         {
+            // 組成更易懂的標籤，例如 "❓ 指令說明"
+            $label = $v . ' ' . ($labelMap[$k] ?? $k);
+
             $result[] = [
                 'type'   => 'action',
                 'action' => [
                     'type'  => 'message',
                     'text'  => $k,
-                    'label' => $v . ($k == '?' ? '' : ($k == '打王' ? '召喚Boss' : $k)),
+                    'label' => $label,
                 ],
             ];
         }
@@ -798,46 +813,76 @@ class MessageService
         return $contents;
     }
 
-    public function replyToastFlexMsg($msg, string $text, array $quickReply, string $themeColor)
+    public function replyToastFlexMsg($msg, $text, array $quickReply, string $themeColor, bool $isQuote = false)
     {
-        $flexContent = [
-            'type' => 'bubble',
-            'body' => [
-                'type'       => 'box',
-                'layout'     => 'horizontal',
-                'spacing'    => 'md',
-                'paddingAll' => '16px',
-                'contents'   => [
-                    [
-                        'type'            => 'box',
-                        'layout'          => 'vertical',
-                        'width'           => '4px',
-                        'backgroundColor' => $themeColor, // 動態接收顏色 (成功綠/錯誤紅)
-                        'cornerRadius'    => '2px',
-                        'contents'        => [['type' => 'filler']]
-                    ],
-                    [
-                        'type'  => 'text',
-                        'text'  => $text,
-                        'flex'  => 1,
-                        'size'  => 'sm',
-                        'color' => '#333333',
-                        'wrap'  => true,
+        if (!is_array($text))
+        {
+            $text = [$text];
+        }
+
+        // 如果文字陣列為空，直接返回，避免 LINE API 報錯 (400 Bad Request)
+        if (empty($text))
+        {
+            return;
+        }
+
+        $messages = [];
+        $cnt      = count($text);
+
+        foreach ($text as $k => $v)
+        {
+            $flexContent = [
+                'type' => 'bubble',
+                'body' => [
+                    'type'       => 'box',
+                    'layout'     => 'horizontal',
+                    'spacing'    => 'md',
+                    'paddingAll' => '16px',
+                    'contents'   => [
+                        [
+                            'type'            => 'box',
+                            'layout'          => 'vertical',
+                            'width'           => '4px',
+                            'backgroundColor' => $themeColor, // 動態接收顏色
+                            'cornerRadius'    => '2px',
+                            'contents'        => [['type' => 'filler']]
+                        ],
+                        [
+                            'type'  => 'text',
+                            'text'  => $v,
+                            'flex'  => 1,
+                            'size'  => 'sm',
+                            'color' => '#333333',
+                            'wrap'  => true,
+                        ]
                     ]
                 ]
-            ]
-        ];
+            ];
 
-        $message = [
-            'type'       => 'flex',
-            'altText'    => '系統通知',
-            'contents'   => $flexContent,
-            'quickReply' => $this->quickReply($quickReply),
-        ];
+            $message = [
+                'type'     => 'flex',
+                'altText'  => '系統通知',
+                'contents' => $flexContent,
+            ];
+
+            // 加入引用功能
+            if ($isQuote && isset($msg->getMessage()['quoteToken']))
+            {
+                $message['quoteToken'] = $msg->getMessage()['quoteToken'];
+            }
+
+            // 只有最後一個泡泡需要附上 QuickReply
+            if (!empty($quickReply) && $cnt == $k + 1)
+            {
+                $message['quickReply'] = $this->quickReply($quickReply);
+            }
+
+            $messages[] = $message;
+        }
 
         $body = [
             'replyToken' => $msg->getReplyToken(),
-            'messages'   => [$message],
+            'messages'   => $messages,
         ];
 
         $this->client->request(

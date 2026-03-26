@@ -138,6 +138,9 @@ class CommandService
             $wrongText   = $typo[0];
             $correctText = $typo[1];
             $this->addTypoList($wrongText, $correctText);
+
+            // 新增錯字完成後，給予一張成功的綠色小卡片提示
+            $this->sendToastFlexMsg($lineEventsRequestData, "錯字已加入清單！", [], '#00B900');
             return;
         }
 
@@ -145,8 +148,11 @@ class CommandService
         if ($checkUserId == 'U2795d85e0b067d443d2646d857a5cbc8')
         {
             $finalMessages = $this->commandCheckTextTypo($userMessage);
-
-            $this->sendTextMsg($lineEventsRequestData, $finalMessages, [], true);
+            if (!empty($finalMessages))
+            {
+                // 發現錯字！彈出橘色的警告小卡片，並引用原本的訊息
+                $this->sendToastFlexMsg($lineEventsRequestData, $finalMessages, [], '#FF9800', true);
+            }
             return;
         }
 
@@ -420,9 +426,9 @@ class CommandService
         $messageService->replyWelcomeMsg($msg, $heroList, $quickReply);
     }
 
-    public function sendToastFlexMsg($msg, $text, $quickReply = [], $themeColor = '#00B900')
+    public function sendToastFlexMsg($msg, $text, $quickReply = [], $themeColor = '#00B900', $isQuote = false)
     {
         $messageService = new MessageService();
-        $messageService->replyToastFlexMsg($msg, $text, $quickReply, $themeColor);
+        $messageService->replyToastFlexMsg($msg, $text, $quickReply, $themeColor, $isQuote);
     }
 }
