@@ -98,6 +98,141 @@ class MessageService
         return ['items' => $result];
     }
 
+    public function replyWelcomeMsg($msg, string $welcomeText, array $heroList, array $quickReply)
+    {
+        $messages = [];
+
+        // 1. Welcome Text Message
+        $messages[] = [
+            'type' => 'text',
+            'text' => $welcomeText,
+        ];
+
+        // 2. Hero List Carousel Flex Message
+        $heroBubbles   = [];
+        $chunkedHeroes = array_chunk($heroList, 10); // 每 10 個英雄一個卡片
+
+        foreach ($chunkedHeroes as $index => $chunk)
+        {
+            $startNum      = $index * 10 + 1;
+            $endNum        = $startNum + count($chunk) - 1;
+            $title         = "英雄列表 ({$startNum}-{$endNum})";
+            $heroBubbles[] = $this->buildHeroListBubble($title, $chunk);
+        }
+
+        $flexMessage = [
+            'type'     => 'flex',
+            'altText'  => '請選擇一位英雄',
+            'contents' => [
+                'type'     => 'carousel',
+                'contents' => $heroBubbles,
+            ]
+        ];
+
+        // 將 Quick Reply 綁在最後一個訊息 (Flex Message) 上
+        if (!empty($quickReply))
+        {
+            $flexMessage['quickReply'] = $this->quickReply($quickReply);
+        }
+
+        $messages[] = $flexMessage;
+
+        $body = [
+            'replyToken' => $msg->getReplyToken(),
+            'messages'   => $messages,
+        ];
+
+        $this->client->request(
+            'POST',
+            ($this->address . '/reply'),
+            [
+                'headers' => $this->headers,
+                'body'    => json_encode($body)
+            ]
+        );
+    }
+
+    private function buildHeroListBubble(string $title, array $heroChunk): array
+    {
+        $themeColor = '#00B900'; // 使用一個友善的綠色
+
+        $heroRows = [];
+        foreach ($heroChunk as $heroString)
+        {
+            list($id, $name) = explode('. ', $heroString, 2);
+            $heroRows[] = [
+                'type'     => 'box',
+                'layout'   => 'baseline',
+                'spacing'  => 'md',
+                'contents' => [
+                    [
+                        'type'   => 'text',
+                        'text'   => $id . '.',
+                        'flex'   => 2,
+                        'size'   => 'md',
+                        'color'  => '#aaaaaa',
+                        'weight' => 'bold',
+                    ],
+                    [
+                        'type'  => 'text',
+                        'text'  => $name,
+                        'flex'  => 8,
+                        'size'  => 'md',
+                        'color' => '#333333',
+                        'wrap'  => true,
+                    ],
+                ]
+            ];
+        }
+
+        return [
+            'type'   => 'bubble',
+            'header' => [
+                'type'            => 'box',
+                'layout'          => 'vertical',
+                'backgroundColor' => $themeColor,
+                'paddingAll'      => '20px',
+                'contents'        => [
+                    [
+                        'type'   => 'text',
+                        'text'   => $title,
+                        'weight' => 'bold',
+                        'size'   => 'xl',
+                        'color'  => '#ffffff',
+                    ],
+                    [
+                        'type'  => 'text',
+                        'text'  => 'Hero List',
+                        'size'  => 'sm',
+                        'color' => '#ffffffcc'
+                    ]
+                ],
+            ],
+            'body'   => [
+                'type'       => 'box',
+                'layout'     => 'vertical',
+                'spacing'    => 'lg',
+                'paddingAll' => '20px',
+                'contents'   => $heroRows,
+            ],
+            'footer' => [
+                'type'       => 'box',
+                'layout'     => 'vertical',
+                'paddingAll' => '20px',
+                'contents'   => [
+                    [
+                        'type'  => 'text',
+                        'text'  => '請輸入 \'選角 英雄編號\'',
+                        'align' => 'center',
+                        'size'  => 'sm',
+                        'color' => '#888888',
+                        'wrap'  => true,
+                    ]
+                ]
+            ]
+        ];
+    }
+
     public function replyFlexMsg($msg, $issue)
     {
         $carouselContents = [];

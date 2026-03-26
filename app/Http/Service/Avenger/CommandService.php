@@ -70,7 +70,6 @@ class CommandService
         {
             $this->hero[] = $v->id . '. ' . $v->name;
         }
-        $this->hero = implode("\r\n", $this->hero);
     }
 
 
@@ -117,8 +116,7 @@ class CommandService
                     'status' => 'UNCHOICE',
                 ]);
 
-                $text = $this->messageJoinOrFollow . $this->hero;
-                $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
+                $this->sendWelcomeMsg($lineEventsRequestData, $this->messageJoinOrFollow, $this->hero, $this->quickReply_1);
                 break;
             case 'leave':
             case 'unfollow':
@@ -216,7 +214,7 @@ class CommandService
                     $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
                     break;
                 case '秀角':
-                    $text .= $this->hero;
+                    $text .= implode("\r\n", $this->hero);
                     $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
                     break;
                 case '加角':
@@ -418,5 +416,11 @@ class CommandService
     {
         $messageService = new MessageService();
         $messageService->replyBattleLogFlexMsg($msg, $logs, $quickReply, $infoData);
+    }
+
+    public function sendWelcomeMsg($msg, $welcomeText, $heroList, $quickReply = [])
+    {
+        $messageService = new MessageService();
+        $messageService->replyWelcomeMsg($msg, $welcomeText, $heroList, $quickReply);
     }
 }
