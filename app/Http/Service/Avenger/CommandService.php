@@ -140,7 +140,7 @@ class CommandService
             $this->addTypoList($wrongText, $correctText);
 
             // 新增錯字完成後，給予一張成功的綠色小卡片提示
-            $this->sendToastFlexMsg($lineEventsRequestData, "錯字已加入清單！", [], '#00B900', false, '錯字已加入清單');
+            $this->sendToastFlexMsg($lineEventsRequestData, "錯字已加入錯字庫！", [], '#00B900', false, '錯字已加入錯字庫！');
             return;
         }
 
@@ -151,7 +151,7 @@ class CommandService
             if (!empty($finalMessages))
             {
                 // 發現錯字！彈出橘色的警告小卡片，並引用原本的訊息
-                $this->sendToastFlexMsg($lineEventsRequestData, $finalMessages, [], '#FF9800', true, '有錯字 !!!');
+                $this->sendToastFlexMsg($lineEventsRequestData, $finalMessages, [], '#FF9800', true, '嗶嗶嗶！有錯字！');
             }
             return;
         }
@@ -259,7 +259,7 @@ class CommandService
                             $text .= ($name . '即將為你服務~');
                         }
                     }
-                    $this->sendToastFlexMsg($lineEventsRequestData, $text, $this->quickReply_1, $themeColor);
+                    $this->sendToastFlexMsg($lineEventsRequestData, $text, $this->quickReply_1, $themeColor, false, '選角服務 :3');
                     break;
                 case '加圖':
                     if (!$content)
