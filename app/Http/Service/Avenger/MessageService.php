@@ -853,7 +853,7 @@ class MessageService
         return $contents;
     }
 
-    public function replyToastFlexMsg($msg, $text, array $quickReply, string $themeColor, bool $isQuote = false)
+    public function replyToastFlexMsg($msg, $text, array $quickReply, string $themeColor, bool $isQuote = false, string $altText = '系統通知')
     {
         if (!is_array($text))
         {
@@ -901,7 +901,7 @@ class MessageService
 
             $message = [
                 'type'     => 'flex',
-                'altText'  => '系統通知',
+                'altText'  => $altText,
                 'contents' => $flexContent,
             ];
 
