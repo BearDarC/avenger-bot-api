@@ -797,4 +797,56 @@ class MessageService
 
         return $contents;
     }
+
+    public function replyToastFlexMsg($msg, string $text, array $quickReply, string $themeColor)
+    {
+        $flexContent = [
+            'type' => 'bubble',
+            'body' => [
+                'type'       => 'box',
+                'layout'     => 'horizontal',
+                'spacing'    => 'md',
+                'paddingAll' => '16px',
+                'contents'   => [
+                    [
+                        'type'            => 'box',
+                        'layout'          => 'vertical',
+                        'width'           => '4px',
+                        'backgroundColor' => $themeColor, // 動態接收顏色 (成功綠/錯誤紅)
+                        'cornerRadius'    => '2px',
+                        'contents'        => [['type' => 'filler']]
+                    ],
+                    [
+                        'type'  => 'text',
+                        'text'  => $text,
+                        'flex'  => 1,
+                        'size'  => 'sm',
+                        'color' => '#333333',
+                        'wrap'  => true,
+                    ]
+                ]
+            ]
+        ];
+
+        $message = [
+            'type'       => 'flex',
+            'altText'    => '系統通知',
+            'contents'   => $flexContent,
+            'quickReply' => $this->quickReply($quickReply),
+        ];
+
+        $body = [
+            'replyToken' => $msg->getReplyToken(),
+            'messages'   => [$message],
+        ];
+
+        $this->client->request(
+            'POST',
+            ($this->address . '/reply'),
+            [
+                'headers' => $this->headers,
+                'body'    => json_encode($body)
+            ]
+        );
+    }
 }

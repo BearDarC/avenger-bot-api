@@ -224,16 +224,19 @@ class CommandService
                     $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
                     break;
                 case '選角':
+                    $themeColor = '#00B900'; // 預設成功為綠色
                     if (!$content)
                     {
-                        $text .= '請輸入英雄編號~';
+                        $text       .= '請輸入英雄編號~';
+                        $themeColor = '#E53935'; // 錯誤提示為紅色
                     }
                     else
                     {
                         $name = HeroModel::find($content)?->name;
                         if (!$name)
                         {
-                            $text .= '請輸入正確編號~';
+                            $text       .= '請輸入正確編號~';
+                            $themeColor = '#E53935'; // 錯誤提示為紅色
                         }
                         else
                         {
@@ -251,7 +254,7 @@ class CommandService
                             $text .= ($name . '即將為你服務~');
                         }
                     }
-                    $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
+                    $this->sendToastFlexMsg($lineEventsRequestData, $text, $this->quickReply_1, $themeColor);
                     break;
                 case '加圖':
                     if (!$content)
@@ -415,5 +418,11 @@ class CommandService
     {
         $messageService = new MessageService();
         $messageService->replyWelcomeMsg($msg, $heroList, $quickReply);
+    }
+
+    public function sendToastFlexMsg($msg, $text, $quickReply = [], $themeColor = '#00B900')
+    {
+        $messageService = new MessageService();
+        $messageService->replyToastFlexMsg($msg, $text, $quickReply, $themeColor);
     }
 }
