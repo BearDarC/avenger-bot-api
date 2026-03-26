@@ -22,7 +22,7 @@ class BattleService
             $randomBoss = BossListModel::inRandomOrder()->first();
             if (!$randomBoss)
             {
-                return '沒有可以召喚的BOSS！';
+                return ['沒有可以召喚的BOSS！'];
             }
             $boss_name = $randomBoss->name;
 
@@ -45,10 +45,7 @@ class BattleService
                 'boss_action'     => 'DAZE',
             ]);
             UserListModel::updateUserStatus($userId, 'BATTLE');
-            $text = [
-                $text . '邪惡來臨！',
-                'Boss: ' . $boss_name . "\r\n" . 'Level: ' . 1 . "\r\n" . 'Health: ' . $boss_base->health . '/' . $boss_base->health . "\r\n" . 'Rage: ' . $info_user_boss->boss_rage,
-            ];
+            $text = [$text . '邪惡來臨！'];
         }
         else
         {
@@ -66,10 +63,7 @@ class BattleService
                     'boss_rage'       => 0, // Reset rage for the new boss
                 ]);
 
-                $text = [
-                    $text . '邪惡來臨！',
-                    'Boss: ' . $boss_name . "\r\n" . 'Level: ' . $boss_base->id . "\r\n" . 'Health: ' . $boss_base->health . '/' . $boss_base->health . "\r\n" . 'Rage: ' . 0,
-                ];
+                $text = [$text . '邪惡來臨！'];
             }
             else
             {
