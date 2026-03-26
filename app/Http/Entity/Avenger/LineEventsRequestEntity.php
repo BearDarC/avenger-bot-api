@@ -128,7 +128,7 @@ class LineEventsRequestEntity
     {
         $lineEventsRequestEntity = new self();
         $lineEventsRequestEntity->setType($lineEventsRequestData['type']);
-        $lineEventsRequestEntity->setMessage($lineEventsRequestData['message'] ?? '');
+        $lineEventsRequestEntity->setMessage($lineEventsRequestData['message'] ?? []);
         $lineEventsRequestEntity->setWebhookEventId($lineEventsRequestData['webhookEventId']);
         $lineEventsRequestEntity->setDeliveryContext($lineEventsRequestData['deliveryContext']);
         $lineEventsRequestEntity->setSource($lineEventsRequestData['source']);
