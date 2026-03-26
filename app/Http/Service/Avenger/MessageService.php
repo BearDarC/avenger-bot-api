@@ -115,10 +115,8 @@ class MessageService
 
         foreach ($chunkedHeroes as $index => $chunk)
         {
-            $startNum      = $index * 10 + 1;
-            $endNum        = $startNum + count($chunk) - 1;
-            $title         = "英雄列表 ({$startNum}-{$endNum})";
-            $heroBubbles[] = $this->buildHeroListBubble($title, $chunk, $index > 0);
+            $title         = "英雄列表";
+            $heroBubbles[] = $this->buildHeroListBubble($title, $chunk);
         }
 
         $flexMessage = [
@@ -207,7 +205,7 @@ class MessageService
         ];
     }
 
-    private function buildHeroListBubble(string $title, array $heroChunk, bool $isSubsequent): array
+    private function buildHeroListBubble(string $title, array $heroChunk): array
     {
         $themeColor = '#00B900'; // 使用一個友善的綠色
 
@@ -242,6 +240,27 @@ class MessageService
 
         $bubble = [
             'type'   => 'bubble',
+            'header' => [
+                'type'            => 'box',
+                'layout'          => 'vertical',
+                'backgroundColor' => $themeColor,
+                'paddingAll'      => '20px',
+                'contents'        => [
+                    [
+                        'type'   => 'text',
+                        'text'   => $title,
+                        'weight' => 'bold',
+                        'size'   => 'xl',
+                        'color'  => '#ffffff',
+                    ],
+                    [
+                        'type'  => 'text',
+                        'text'  => 'Hero List',
+                        'size'  => 'sm',
+                        'color' => '#ffffffcc'
+                    ]
+                ],
+            ],
             'body'   => [
                 'type'       => 'box',
                 'layout'     => 'vertical',
@@ -265,32 +284,6 @@ class MessageService
                 ]
             ]
         ];
-
-        // 只有第一張英雄卡片需要 Header，後續的卡片不需要，讓畫面更簡潔
-        if (!$isSubsequent)
-        {
-            $bubble['header'] = [
-                'type'            => 'box',
-                'layout'          => 'vertical',
-                'backgroundColor' => $themeColor,
-                'paddingAll'      => '20px',
-                'contents'        => [
-                    [
-                        'type'   => 'text',
-                        'text'   => $title,
-                        'weight' => 'bold',
-                        'size'   => 'xl',
-                        'color'  => '#ffffff',
-                    ],
-                    [
-                        'type'  => 'text',
-                        'text'  => 'Hero List',
-                        'size'  => 'sm',
-                        'color' => '#ffffffcc'
-                    ]
-                ],
-            ];
-        }
 
         return $bubble;
     }
