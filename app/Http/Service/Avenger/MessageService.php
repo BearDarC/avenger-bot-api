@@ -134,7 +134,7 @@ class MessageService
     {
         $title       = ($category === '?') ? '基本指令' : '打王指令';
         $subtitle    = 'Commands Info';
-        $buttonLabel = ($category === '?') ? '試試手氣 (抽)' : '挑戰惡勢力 (打王)';
+        $buttonLabel = ($category === '?') ? '抽抽照片 (抽)' : '挑戰 Boss (打王)';
         $buttonText  = ($category === '?') ? '抽' : '打王';
         $themeColor  = ($category === '?') ? '#009688' : '#FF9800'; // Teal & Orange 主題色
 
@@ -161,18 +161,18 @@ class MessageService
                 $commandRows[] = [
                     'type'       => 'box',
                     'layout'     => 'horizontal',
-                    'spacing'    => 'md',
+                    'spacing'    => 'lg',
                     'alignItems' => 'center',
                     'contents'   => [
                         [
                             'type'  => 'text',
                             'text'  => $label,
-                            'flex'  => 5,
+                            'flex'  => 1,
                             'size'  => 'sm',
                             'color' => '#666666',
                             'wrap'  => true,
                         ],
-                        $this->buildCommandTag($text, $themeColor, 7),
+                        $this->buildCommandTag($text, $themeColor, 1),
                     ],
                 ];
             }
