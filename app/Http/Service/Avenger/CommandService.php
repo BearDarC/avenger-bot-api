@@ -140,7 +140,7 @@ class CommandService
             $this->addTypoList($wrongText, $correctText);
 
             // 新增錯字完成後，給予一張成功的綠色小卡片提示
-            $this->sendToastFlexMsg($lineEventsRequestData, "錯字已加入錯字庫！", [], '#00B900', false, '錯字已加入錯字庫！');
+            $this->sendToastFlexMsg($lineEventsRequestData, "錯字已加入錯字庫！", [], '#00B900', false, '錯字錯字！');
             return;
         }
 
