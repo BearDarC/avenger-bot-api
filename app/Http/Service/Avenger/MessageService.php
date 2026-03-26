@@ -196,7 +196,7 @@ class MessageService
                         'type'   => 'separator',
                         'margin' => 'lg',
                     ],
-                    $this->buildStep('1', '從下方的英雄卡片中，找到您喜愛的英雄。'),
+                    $this->buildStep('1', '從下方卡片中，找到喜愛的英雄。'),
                     $this->buildStep('2', '記下英雄名字前的「編號」。'),
                     $this->buildStep('3', '輸入指令來選擇您的英雄：'),
                     $this->buildCommandTag('選角 英雄編號', $themeColor, 1),
