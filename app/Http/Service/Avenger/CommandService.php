@@ -109,7 +109,7 @@ class CommandService
                     'status' => 'UNCHOICE',
                 ]);
 
-                $this->sendWelcomeMsg($lineEventsRequestData, $this->hero, $this->quickReply_1);
+                $this->sendWelcomeMsg($lineEventsRequestData, $this->hero, []);
                 break;
             case 'leave':
             case 'unfollow':
