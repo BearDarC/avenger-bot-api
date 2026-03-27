@@ -182,8 +182,8 @@ class CommandService
                     $url = $data->pluck('image', 'id')->toArray();
                     if (count($messageArrry) == 2 && is_numeric($command) && !$url)
                     {
-                        $text .= '請輸入正確編號~';
-                        $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
+                        $toastText = '請輸入正確編號~';
+                        $this->sendToastFlexMsg($lineEventsRequestData, $toastText, $this->quickReply_1, '#E53935', false, '查無圖片');
                         return;
                     }
                     if (count($messageArrry) > 2) return;
@@ -198,16 +198,16 @@ class CommandService
                     $image_id = UserSelectHeroModel::getImageIdByUserId($user_id);
                     if (!$image_id)
                     {
-                        $text .= '沒有圖片可以忘記~';
-                        $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
+                        $toastText = '沒有圖片可以忘記~';
+                        $this->sendToastFlexMsg($lineEventsRequestData, $toastText, $this->quickReply_1, '#E53935', false, '忘記失敗');
                         break;
                     }
-                    $img  = HeroImageModel::find($image_id);
-                    $name = HeroModel::find($img->hero_id)?->name;
-                    $text .= (!str_contains($text, $name)) ? '他是誰... 我忘了~' : '我絕對不會忘記...自己的~';
+                    $img       = HeroImageModel::find($image_id);
+                    $name      = HeroModel::find($img->hero_id)?->name;
+                    $toastText = (!str_contains($text, $name)) ? '他是誰... 我忘了~' : '我絕對不會忘記...自己的~';
                     HeroImageModel::destroy($image_id);
                     Storage::delete($img->image . '.jpg');
-                    $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
+                    $this->sendToastFlexMsg($lineEventsRequestData, $toastText, $this->quickReply_1, '#00B900', false, $toastText);
                     break;
                 case '秀角':
                     $this->sendHeroListFlexMsg($lineEventsRequestData, $this->hero, $this->quickReply_1);
@@ -216,22 +216,22 @@ class CommandService
                     $themeColor = '#00B900';
                     if (!$content)
                     {
-                        $text       .= '請輸入英雄名字';
+                        $toastText  = '請輸入英雄名字 (範例: 加角 英雄名字)';
                         $themeColor = '#E53935';
                     }
                     else
                     {
-                        $tmp  = HeroModel::getHeroByName($content);
-                        $text .= ($content . ($tmp ? '已在清單中~' : '已新增清單~'));
+                        $tmp       = HeroModel::getHeroByName($content);
+                        $toastText = ($content . ($tmp ? '已在清單中~' : '已新增清單~'));
                         if (!$tmp) HeroModel::create(['name' => $content]);
                     }
-                    $this->sendToastFlexMsg($lineEventsRequestData, $text, $this->quickReply_1, $themeColor, false, '新增英雄');
+                    $this->sendToastFlexMsg($lineEventsRequestData, $toastText, $this->quickReply_1, $themeColor, false, '新增英雄');
                     break;
                 case '選角':
                     $themeColor = '#00B900'; // 預設成功為綠色
                     if (!$content)
                     {
-                        $text       .= '請輸入英雄編號~';
+                        $toastText  = '請輸入英雄編號~';
                         $themeColor = '#E53935'; // 錯誤提示為紅色
                     }
                     else
@@ -239,7 +239,7 @@ class CommandService
                         $name = HeroModel::find($content)?->name;
                         if (!$name)
                         {
-                            $text       .= '請輸入正確編號~';
+                            $toastText  = '請輸入正確編號~';
                             $themeColor = '#E53935'; // 錯誤提示為紅色
                         }
                         else
@@ -255,10 +255,10 @@ class CommandService
                                 UserBossAbilityModel::updateHeroForUser($user_id, $content);
                             }
                             UserListModel::updateUserStatus($user_id, 'CHOICE');
-                            $text .= ($name . '即將為你服務~');
+                            $toastText = ($name . '即將為你服務~');
                         }
                     }
-                    $this->sendToastFlexMsg($lineEventsRequestData, $text, $this->quickReply_1, $themeColor, false, '選角服務 :3');
+                    $this->sendToastFlexMsg($lineEventsRequestData, $toastText, $this->quickReply_1, $themeColor, false, '選角服務 :3');
                     break;
                 case '加圖':
                     if (!$content)
@@ -304,7 +304,7 @@ class CommandService
                     }
                     else
                     {
-                        $this->sendTextMsg($lineEventsRequestData, $logs, $this->quickReply_2);
+                        $this->sendToastFlexMsg($lineEventsRequestData, $logs, $this->quickReply_2, '#E53935', false, '召喚失敗');
                     }
                     break;
                 case '資訊':
@@ -317,7 +317,7 @@ class CommandService
                     else
                     {
                         $text .= '請先開始戰鬥';
-                        $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_2);
+                        $this->sendToastFlexMsg($lineEventsRequestData, $text, $this->quickReply_2, '#E53935', false, '請先開始戰鬥');
                     }
                     break;
                 case '攻擊':
@@ -333,7 +333,7 @@ class CommandService
                     }
                     else
                     {
-                        $this->sendTextMsg($lineEventsRequestData, $logs, $this->quickReply_2);
+                        $this->sendToastFlexMsg($lineEventsRequestData, $logs, $this->quickReply_2, '#E53935', false, '戰鬥提醒');
                     }
                     break;
             }
@@ -361,16 +361,14 @@ class CommandService
                 Storage::move("/UploadPhoto/{$uuid}.jpg", "/UploadPhoto/{$md5}.jpg");
                 HeroImageModel::finalizeAddingImage($user->id, $md5);
                 UserListModel::updateUserStatus($user->id, 'CHOICE');
-                $toastText = '圖已上傳~';
-                $text      .= $toastText;
+                $toastText = '圖片已成功上傳！';
             }
             else
             {
                 $toastText = '圖已存在~';
-                $text      .= $toastText;
             }
             Storage::delete("/UploadPhoto/{$uuid}.jpg");
-            $this->sendToastFlexMsg($lineEventsRequestData, $text, $this->quickReply_1, '#00B900', false, $toastText);
+            $this->sendToastFlexMsg($lineEventsRequestData, $toastText, $this->quickReply_1, '#00B900', false, $toastText);
         }
     }
 
