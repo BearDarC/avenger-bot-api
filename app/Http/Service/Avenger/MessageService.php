@@ -3,13 +3,16 @@
 namespace App\Http\Service\Avenger;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\GuzzleException;
+use Illuminate\Support\Facades\Log;
 
 class MessageService
 {
-    private $client;
-    private $headers;
-    private $address;
-    private $photoPath;
+    private Client $client;
+    private array $headers;
+    private string $address;
+    private string $photoAddress;
+    private string $photoPath;
 
 
     public function __construct()
@@ -24,7 +27,10 @@ class MessageService
         $this->photoPath    = env('APP_PHOTO_PATH');
     }
 
-    public function replyTextMsg($msg, $text, $quickReply, $isQuote)
+    /**
+     * @throws GuzzleException
+     */
+    public function replyTextMsg($msg, $text, $quickReply, $isQuote): void
     {
         $body['replyToken'] = $msg->getReplyToken();
         if (!is_array($text)) $text = [$text];
@@ -54,7 +60,10 @@ class MessageService
         );
     }
 
-    public function replyImgMsg($msg, $url, $quickReply)
+    /**
+     * @throws GuzzleException
+     */
+    public function replyImgMsg($msg, $url, $quickReply): void
     {
         $body = [
             'replyToken' => $msg->getReplyToken(),
@@ -68,7 +77,7 @@ class MessageService
             ],
         ];
 
-        \Log::info(json_encode($body));
+        Log::info(json_encode($body));
 
         $this->client->request(
             'POST',
@@ -80,7 +89,7 @@ class MessageService
         );
     }
 
-    public function quickReply($msg)
+    public function quickReply($msg): array
     {
         $labelMap = [
             '?'    => '指令說明',
@@ -113,7 +122,10 @@ class MessageService
         return ['items' => $result];
     }
 
-    public function replyWelcomeMsg($msg, array $heroList, array $quickReply)
+    /**
+     * @throws GuzzleException
+     */
+    public function replyWelcomeMsg($msg, array $heroList, array $quickReply): void
     {
         $messages = [];
 
@@ -128,7 +140,7 @@ class MessageService
         $heroBubbles   = [];
         $chunkedHeroes = array_chunk($heroList, 10); // 每 10 個英雄一個卡片
 
-        foreach ($chunkedHeroes as $index => $chunk)
+        foreach ($chunkedHeroes as $chunk)
         {
             $title         = "英雄列表";
             $heroBubbles[] = $this->buildHeroListBubble($title, $chunk);
@@ -166,12 +178,15 @@ class MessageService
         );
     }
 
-    public function replyHeroListFlexMsg($msg, array $heroList, array $quickReply)
+    /**
+     * @throws GuzzleException
+     */
+    public function replyHeroListFlexMsg($msg, array $heroList, array $quickReply): void
     {
         $heroBubbles   = [];
         $chunkedHeroes = array_chunk($heroList, 10); // 每 10 個英雄一個卡片
 
-        foreach ($chunkedHeroes as $index => $chunk)
+        foreach ($chunkedHeroes as $chunk)
         {
             $title         = "英雄列表";
             $heroBubbles[] = $this->buildHeroListBubble($title, $chunk);
@@ -254,7 +269,7 @@ class MessageService
                     $this->buildStep('1', '從下方卡片中，找到喜愛的英雄。'),
                     $this->buildStep('2', '記下英雄名字前的「編號」。'),
                     $this->buildStep('3', '直接點擊卡片，或輸入指令選擇英雄：'),
-                    $this->buildCommandTag('選角 英雄編號', $themeColor, 1),
+                    $this->buildCommandTag('選角 英雄編號', $themeColor),
                 ],
             ],
         ];
@@ -269,15 +284,18 @@ class MessageService
         {
             list($id, $name) = explode('. ', $heroString, 2);
             $heroRows[] = [
-                'type'     => 'box',
-                'layout'   => 'baseline',
-                'spacing'  => 'md',
-                'action'   => [
+                'type'         => 'box',
+                'layout'       => 'baseline',
+                'spacing'      => 'md',
+                'cornerRadius' => 'md',
+                'borderWidth'  => '1px',
+                'borderColor'  => '#dddddd', // 淺灰色邊框
+                'action'       => [
                     'type'  => 'message',
                     'label' => "選擇 {$name}", // 輔助標籤
                     'text'  => "選角 {$id}",
                 ],
-                'contents' => [
+                'contents'     => [
                     [
                         'type'   => 'text',
                         'text'   => $id . '.',
@@ -298,7 +316,7 @@ class MessageService
             ];
         }
 
-        $bubble = [
+        return [
             'type'   => 'bubble',
             'header' => [
                 'type'            => 'box',
@@ -344,8 +362,6 @@ class MessageService
                 ]
             ]
         ];
-
-        return $bubble;
     }
 
     private function buildStep(string $stepNumber, string $text): array
@@ -375,7 +391,10 @@ class MessageService
         ];
     }
 
-    public function replyFlexMsg($msg, $issue)
+    /**
+     * @throws GuzzleException
+     */
+    public function replyFlexMsg($msg, $issue): void
     {
         $carouselContents = [];
         foreach ($issue as $category => $commands)
@@ -428,8 +447,8 @@ class MessageService
                     'layout'   => 'horizontal',
                     'spacing'  => 'lg',
                     'contents' => [
-                        $this->buildCommandTag($label, $themeColor, 1),
-                        $this->buildCommandTag($text, $themeColor, 1),
+                        $this->buildCommandTag($label, $themeColor),
+                        $this->buildCommandTag($text, $themeColor),
                     ],
                 ];
             }
@@ -449,7 +468,7 @@ class MessageService
                             'color' => '#666666',
                             'wrap'  => true,
                         ],
-                        $this->buildCommandTag($text, $themeColor, 1),
+                        $this->buildCommandTag($text, $themeColor),
                     ],
                 ];
             }
@@ -527,6 +546,8 @@ class MessageService
             'flex'            => $flex,
             'backgroundColor' => '#f4f4f4',
             'cornerRadius'    => 'md',
+            'borderWidth'     => '1px',
+            'borderColor'     => $themeColor, // 使用主題色作為邊框顏色
             'paddingAll'      => '8px',
             'contents'        => [
                 [
@@ -542,6 +563,9 @@ class MessageService
         ];
     }
 
+    /**
+     * @throws GuzzleException
+     */
     public function getImageContent($msg_id)
     {
         $result = $this->client->request(
@@ -553,7 +577,10 @@ class MessageService
         if ($result->getStatusCode() == 200) return $result->getBody();
     }
 
-    public function replyInfoFlexMsg($msg, $infoData, $quickReply)
+    /**
+     * @throws GuzzleException
+     */
+    public function replyInfoFlexMsg($msg, $infoData, $quickReply): void
     {
         $flexContent = $this->buildInfoFlexContent($infoData);
 
@@ -707,7 +734,10 @@ class MessageService
         ];
     }
 
-    public function replyBattleLogFlexMsg($msg, array $logs, $quickReply, $infoData = null)
+    /**
+     * @throws GuzzleException
+     */
+    public function replyBattleLogFlexMsg($msg, array $logs, $quickReply, $infoData = null): void
     {
         // 如果有要附加資訊卡片，戰鬥紀錄最多只能用 4 個氣泡 (保留 1 個空間給資訊)
         $maxLogs = $infoData ? 4 : 5;
@@ -858,7 +888,10 @@ class MessageService
         return $contents;
     }
 
-    public function replyToastFlexMsg($msg, $text, array $quickReply, string $themeColor, bool $isQuote = false, string $altText = '系統通知')
+    /**
+     * @throws GuzzleException
+     */
+    public function replyToastFlexMsg($msg, $text, array $quickReply, string $themeColor, bool $isQuote = false, string $altText = '系統通知'): void
     {
         if (!is_array($text))
         {
