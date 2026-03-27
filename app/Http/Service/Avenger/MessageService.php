@@ -268,11 +268,9 @@ class MessageService
                     ],
                     $this->buildStep('1', '從下方卡片中，找到喜愛的英雄。'),
                     $this->buildStep('2', '記下英雄名字前的「編號」。'),
-                    $this->buildStep('3', '直接點擊卡片，或輸入指令選擇英雄：'),
-                    $this->buildCommandTag('選角 英雄編號', $themeColor),
+                    $this->buildStep('3', '直接點擊卡片選擇英雄：'),
                 ],
-            ],
-        ];
+            ];
     }
 
     private function buildHeroListBubble(string $title, array $heroChunk): array
@@ -284,18 +282,17 @@ class MessageService
         {
             list($id, $name) = explode('. ', $heroString, 2);
             $heroRows[] = [
-                'type'         => 'box',
-                'layout'       => 'baseline',
-                'spacing'      => 'md',
-                'cornerRadius' => 'md',
-                'borderWidth'  => '1px',
-                'borderColor'  => '#dddddd', // 淺灰色邊框
-                'action'       => [
+                'type'            => 'box',
+                'layout'          => 'baseline',
+                'spacing'         => 'md',
+                'cornerRadius'    => 'md',
+                'backgroundColor' => '#F8F9FA', // 用柔和的底色取代生硬的邊框
+                'action'          => [
                     'type'  => 'message',
                     'label' => "選擇 {$name}", // 輔助標籤
                     'text'  => "選角 {$id}",
                 ],
-                'contents'     => [
+                'contents'        => [
                     [
                         'type'   => 'text',
                         'text'   => $id . '.',
@@ -307,10 +304,18 @@ class MessageService
                     [
                         'type'  => 'text',
                         'text'  => $name,
-                        'flex'  => 8,
+                        'flex'  => 7, // 稍微縮小比例讓給箭頭
                         'size'  => 'md',
                         'color' => '#333333',
                         'wrap'  => true,
+                    ],
+                    [
+                        'type'  => 'text',
+                        'text'  => '〉', // 加入引導箭頭暗示可點擊
+                        'flex'  => 1,
+                        'size'  => 'sm',
+                        'color' => '#cccccc',
+                        'align' => 'end',
                     ],
                 ]
             ];
@@ -546,8 +551,6 @@ class MessageService
             'flex'            => $flex,
             'backgroundColor' => '#f4f4f4',
             'cornerRadius'    => 'md',
-            'borderWidth'     => '1px',
-            'borderColor'     => $themeColor, // 使用主題色作為邊框顏色
             'paddingAll'      => '8px',
             'contents'        => [
                 [
