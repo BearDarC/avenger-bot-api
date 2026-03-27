@@ -9,12 +9,13 @@ use App\Models\Avenger\UserListModel;
 use App\Models\Avenger\UserSelectHeroModel;
 use App\Models\Avenger\HeroImageModel;
 use App\Models\Avenger\UserBossAbilityModel;
+use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class CommandService
 {
-    public $issue = [
+    public array $issue = [
         '?'    => [
             '🧾查英雄編號:' => '秀角',
             '🧾加英雄名單:' => '加角 英雄名字',
@@ -29,21 +30,15 @@ class CommandService
             '防禦'         => '大招',
         ],
     ];
-    public $unchoice = [
-        '⚠請選擇英雄，不然沒人可以服務您哦！',
-        '⚠想要我服務您嗎，但我沒有這個服務！',
-        '⚠系統將要準備關機了，請快點選擇！',
-        '⚠你還不選啊，世界要末日了！',
-    ];
 
-    public $quickReply_1 = [
+    public array $quickReply_1 = [
         '?'    => '❓',
         '打王' => '⚠',
         '忘記' => '❌',
         '秀角' => '🧾',
         '抽'   => '🗳',
     ];
-    public $quickReply_2 = [
+    public array $quickReply_2 = [
         '?'    => '❓',
         '抽'   => '🗳',
         '打王' => '⚠',
@@ -53,7 +48,7 @@ class CommandService
         '大招' => '💥',
     ];
 
-    private $hero = [];
+    private array $hero = [];
 
     public function __construct()
     {
@@ -81,7 +76,7 @@ class CommandService
         return $channel;
     }
 
-    public function getHero($channel)
+    public function getHero($channel): string
     {
         //英雄喊話
         $user_id = UserListModel::getIdByLineId($channel);
@@ -94,7 +89,7 @@ class CommandService
         return $hero_name ? ($hero_name . ':' . "\r\n") : '';
     }
 
-    public function goJoinOrFollow($lineEventsRequestData)
+    public function goJoinOrFollow($lineEventsRequestData): void
     {
         //加機器人 or 刪機器人
         $type    = $lineEventsRequestData->getType();
@@ -109,7 +104,7 @@ class CommandService
                     'status' => 'UNCHOICE',
                 ]);
 
-                $this->sendWelcomeMsg($lineEventsRequestData, $this->hero, []);
+                $this->sendWelcomeMsg($lineEventsRequestData, $this->hero);
                 break;
             case 'leave':
             case 'unfollow':
@@ -122,7 +117,10 @@ class CommandService
         }
     }
 
-    public function commandText($lineEventsRequestData)
+    /**
+     * @throws GuzzleException
+     */
+    public function commandText($lineEventsRequestData): void
     {
         $channel      = $this->getChannel($lineEventsRequestData->getSource());
         $text         = $this->getHero($channel);
@@ -190,10 +188,7 @@ class CommandService
                     $key       = array_rand($url);
                     $url       = $url[$key];
                     $selection = UserSelectHeroModel::findByUserId($user_id);
-                    if ($selection)
-                    {
-                        $selection->update(['image_id' => $key]);
-                    }
+                    $selection?->update(['image_id' => $key]);
                     $this->sendImgMsg($lineEventsRequestData, $url, $this->quickReply_1);
                     break;
                 case '忘記':
@@ -207,7 +202,7 @@ class CommandService
                     }
                     $img  = HeroImageModel::find($image_id);
                     $name = HeroModel::find($img->hero_id)?->name;
-                    $text .= (strpos($text, $name, 0) === false) ? '他是誰... 我忘了~' : '我絕對不會忘記...自己的~';
+                    $text .= (!str_contains($text, $name)) ? '他是誰... 我忘了~' : '我絕對不會忘記...自己的~';
                     HeroImageModel::destroy($image_id);
                     Storage::delete($img->image . '.jpg');
                     $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
@@ -332,7 +327,10 @@ class CommandService
         }
     }
 
-    public function commandAddImage($lineEventsRequestData)
+    /**
+     * @throws GuzzleException
+     */
+    public function commandAddImage($lineEventsRequestData): void
     {
         $channel        = $this->getChannel($lineEventsRequestData->getSource());
         $text           = $this->getHero($channel);
@@ -350,9 +348,7 @@ class CommandService
                 Storage::move("/UploadPhoto/{$uuid}.jpg", "/UploadPhoto/{$md5}.jpg");
                 HeroImageModel::finalizeAddingImage($user->id, $md5);
                 UserListModel::updateUserStatus($user->id, 'CHOICE');
-                $hero_id = HeroImageModel::getHeroIdByImageHash($md5);
-                $name    = HeroModel::find($hero_id)?->name;
-                $text    .= '圖已上傳~';
+                $text .= '圖已上傳~';
             }
             else
             {
@@ -363,7 +359,7 @@ class CommandService
         }
     }
 
-    public function commandCheckTextTypo($userMessage)
+    public function commandCheckTextTypo($userMessage): array
     {
         $typoReplyMap   = TypoReplyModel::all();
         $typoMap        = TypoListModel::pluck('correct', 'wrong')->all();
@@ -389,49 +385,73 @@ class CommandService
         }
     }
 
-    public function sendTextMsg($msg, $text, $quickReply = [], $isQuote = false)
+    /**
+     * @throws GuzzleException
+     */
+    public function sendTextMsg($msg, $text, $quickReply = [], $isQuote = false): void
     {
         $messageService = new MessageService();
         $messageService->replyTextMsg($msg, $text, $quickReply, $isQuote);
     }
 
-    public function sendImgMsg($msg, $url, $quickReply)
+    /**
+     * @throws GuzzleException
+     */
+    public function sendImgMsg($msg, $url, $quickReply): void
     {
         $messageService = new MessageService();
         $messageService->replyImgMsg($msg, $url, $quickReply);
     }
 
-    public function sendFlexMsg($msg, $issue)
+    /**
+     * @throws GuzzleException
+     */
+    public function sendFlexMsg($msg, $issue): void
     {
         $messageService = new MessageService();
         $messageService->replyFlexMsg($msg, $issue);
     }
 
-    public function sendInfoFlexMsg($msg, $infoData, $quickReply = [])
+    /**
+     * @throws GuzzleException
+     */
+    public function sendInfoFlexMsg($msg, $infoData, $quickReply = []): void
     {
         $messageService = new MessageService();
         $messageService->replyInfoFlexMsg($msg, $infoData, $quickReply);
     }
 
-    public function sendBattleLogFlexMsg($msg, $logs, $quickReply = [], $infoData = null)
+    /**
+     * @throws GuzzleException
+     */
+    public function sendBattleLogFlexMsg($msg, $logs, $quickReply = [], $infoData = null): void
     {
         $messageService = new MessageService();
         $messageService->replyBattleLogFlexMsg($msg, $logs, $quickReply, $infoData);
     }
 
-    public function sendWelcomeMsg($msg, $heroList, $quickReply = [])
+    /**
+     * @throws GuzzleException
+     */
+    public function sendWelcomeMsg($msg, $heroList, $quickReply = []): void
     {
         $messageService = new MessageService();
         $messageService->replyWelcomeMsg($msg, $heroList, $quickReply);
     }
 
-    public function sendHeroListFlexMsg($msg, $heroList, $quickReply = [])
+    /**
+     * @throws GuzzleException
+     */
+    public function sendHeroListFlexMsg($msg, $heroList, $quickReply = []): void
     {
         $messageService = new MessageService();
         $messageService->replyHeroListFlexMsg($msg, $heroList, $quickReply);
     }
 
-    public function sendToastFlexMsg($msg, $text, $quickReply = [], $themeColor = '#00B900', $isQuote = false, $altText = '系統通知')
+    /**
+     * @throws GuzzleException
+     */
+    public function sendToastFlexMsg($msg, $text, $quickReply = [], $themeColor = '#00B900', $isQuote = false, $altText = '系統通知'): void
     {
         $messageService = new MessageService();
         $messageService->replyToastFlexMsg($msg, $text, $quickReply, $themeColor, $isQuote, $altText);

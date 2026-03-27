@@ -11,7 +11,7 @@ use App\Models\Avenger\UserSelectHeroModel;
 
 class BattleService
 {
-    public function startBattle(int $userId, string $heroText)
+    public function startBattle(int $userId, string $heroText): array
     {
         $info_user_boss = UserBossAbilityModel::findByUserId($userId); // This already contains the boss_id if a battle exists
         $text           = $heroText;
@@ -24,13 +24,12 @@ class BattleService
             {
                 return ['沒有可以召喚的BOSS！'];
             }
-            $boss_name = $randomBoss->name;
 
             $Hero_base = HeroLevelModel::find(1); // Heroes always start at level 1
             $boss_base = BossLevelModel::find(1); // Bosses always start at level 1
             $hero_id   = UserSelectHeroModel::getHeroIdByUserId($userId);
 
-            $info_user_boss = UserBossAbilityModel::create([
+            UserBossAbilityModel::create([
                 'user_id'         => $userId,
                 'hero_id'         => $hero_id,
                 'boss_id'         => $randomBoss->id,
@@ -57,7 +56,7 @@ class BattleService
                 $nextLevelBoss = BossLevelModel::find($info_user_boss->boss_level_id + 1);
 
                 // 如果沒有下一級了 (代表已經滿等)，就維持當前的最高等級
-                $boss_base = $nextLevelBoss ? $nextLevelBoss : BossLevelModel::find($info_user_boss->boss_level_id);
+                $boss_base = $nextLevelBoss ?: BossLevelModel::find($info_user_boss->boss_level_id);
 
                 $info_user_boss->update([
                     'boss_level_id'   => $boss_base->id,
@@ -78,7 +77,7 @@ class BattleService
         return $text;
     }
 
-    public function getInfo(int $userId, string $heroText)
+    public function getInfo(int $userId, string $heroText): ?array
     {
         $info_user_boss = UserBossAbilityModel::findByUserId($userId);
 
@@ -109,7 +108,7 @@ class BattleService
         ];
     }
 
-    public function executeAction(string $command, int $userId, string $heroText)
+    public function executeAction(string $command, int $userId, string $heroText): array|string
     {
         // Eager Loading：連同 heroLevel 和 bossLevel 關聯一起抓出來
         $info_user_boss = UserBossAbilityModel::findByUserId($userId);
@@ -260,7 +259,6 @@ class BattleService
                     $text[]                  = $hero_name . '升級了';
                 }
 
-                $info_user_boss->update($update);
             }
             else
             {
@@ -345,8 +343,9 @@ class BattleService
                     $text[]                     = $hero_name . '死亡了';
                     $text[]                     = '聚光燈照下，' . $hero_name . '登場';
                 }
-                $info_user_boss->update($update); // Model 自動幫你依據 PK 更新！
             }
+
+            $info_user_boss->update($update);
 
             return $text;
         }

@@ -2,9 +2,14 @@
 
 namespace App\Http\Service\Avenger;
 
+use GuzzleHttp\Exception\GuzzleException;
+
 class WelcomeService
 {
-    public function welcome($lineEventsRequestData)
+    /**
+     * @throws GuzzleException
+     */
+    public function welcome($lineEventsRequestData): void
     {
         $type = $lineEventsRequestData->getType();
         switch ($type)
@@ -21,7 +26,10 @@ class WelcomeService
         }
     }
 
-    public function messageTypeTextOrImage($lineEventsRequestData)
+    /**
+     * @throws GuzzleException
+     */
+    public function messageTypeTextOrImage($lineEventsRequestData): void
     {
         $messageType = $lineEventsRequestData->getMessage()['type'];
 
@@ -37,7 +45,7 @@ class WelcomeService
         }
     }
 
-    public function commandJoinOrFollow($lineEventsRequestData)
+    public function commandJoinOrFollow($lineEventsRequestData): void
     {
         $commandService = new CommandService();
         $commandService->goJoinOrFollow($lineEventsRequestData);

@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Storage;
 
 class HeroApiController extends BaseController
 {
-    private function checkToken(Request $request)
+    private function checkToken(Request $request): void
     {
         $serverToken = env('LINEBOT_ADMIN_SECRET');
         $clientToken = $request->header('X-Admin-Token');
@@ -19,12 +19,12 @@ class HeroApiController extends BaseController
         }
     }
 
-    public function index()
+    public function index(): array
     {
         return HeroModel::getHeroes();
     }
 
-    public function store(Request $request)
+    public function store(Request $request): \Illuminate\Http\JsonResponse
     {
         $this->checkToken($request);
 
@@ -46,7 +46,7 @@ class HeroApiController extends BaseController
         return response()->json(['message' => $message]);
     }
 
-    public function update(Request $request, $id)
+    public function update(Request $request, $id): \Illuminate\Http\JsonResponse
     {
         $this->checkToken($request);
 
@@ -68,7 +68,7 @@ class HeroApiController extends BaseController
         return response()->json(['message' => $message]);
     }
 
-    public function destroy(Request $request, $id)
+    public function destroy(Request $request, $id): \Illuminate\Http\JsonResponse
     {
         $this->checkToken($request);
 
@@ -87,7 +87,7 @@ class HeroApiController extends BaseController
         return response()->json(['message' => $message]);
     }
 
-    public function uploadImage(Request $request, $id)
+    public function uploadImage(Request $request, $id): \Illuminate\Http\JsonResponse
     {
         $this->checkToken($request); // 驗證管理員 Token
 

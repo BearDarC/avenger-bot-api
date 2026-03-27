@@ -4,12 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Http\Entity\Avenger\LineEventsRequestEntity;
 use App\Http\Service\Avenger\WelcomeService;
+use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Routing\Controller as BaseController;
 
 class LineBotApiController extends BaseController
 {
+    /**
+     * @throws GuzzleException
+     */
     public function webhook(Request $request)
     {
         $post = $request->all();
@@ -32,7 +36,7 @@ class LineBotApiController extends BaseController
         return response()->json("", 200);
     }
 
-    public function info()
+    public function info(): void
     {
         phpinfo();
     }
