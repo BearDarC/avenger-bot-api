@@ -295,7 +295,7 @@ class MessageService
                 'contents'        => [
                     [
                         'type'   => 'text',
-                        'text'   => $name,
+                        'text'   => '• ' . $name, // 加入項目符號
                         'flex'   => 9, // 移除 ID 後，將空間全部讓給英雄名字
                         'size'   => 'md',
                         'color'  => '#333333',
@@ -316,7 +316,7 @@ class MessageService
 
         return [
             'type'   => 'bubble',
-            'size'   => 'kilo', // 將卡片寬度從預設的 mega 縮小為 kilo，看起來更修長精緻
+            'size'   => 'micro', // 改用 LINE 官方更小的尺寸 (約 160px~180px)
             'header' => [
                 'type'            => 'box',
                 'layout'          => 'vertical',
