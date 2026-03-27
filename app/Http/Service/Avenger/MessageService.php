@@ -295,19 +295,12 @@ class MessageService
                 'contents'        => [
                     [
                         'type'   => 'text',
-                        'text'   => $id . '.',
-                        'flex'   => 2,
+                        'text'   => $name,
+                        'flex'   => 9, // 移除 ID 後，將空間全部讓給英雄名字
                         'size'   => 'md',
-                        'color'  => '#aaaaaa',
-                        'weight' => 'bold',
-                    ],
-                    [
-                        'type'  => 'text',
-                        'text'  => $name,
-                        'flex'  => 7, // 稍微縮小比例讓給箭頭
-                        'size'  => 'md',
-                        'color' => '#333333',
-                        'wrap'  => true,
+                        'color'  => '#333333',
+                        'wrap'   => true,
+                        'weight' => 'bold', // 將名字加粗，提升點擊區塊的視覺重點
                     ],
                     [
                         'type'  => 'text',
@@ -323,6 +316,7 @@ class MessageService
 
         return [
             'type'   => 'bubble',
+            'size'   => 'kilo', // 將卡片寬度從預設的 mega 縮小為 kilo，看起來更修長精緻
             'header' => [
                 'type'            => 'box',
                 'layout'          => 'vertical',
