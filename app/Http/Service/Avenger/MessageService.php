@@ -267,8 +267,7 @@ class MessageService
                         'margin' => 'lg',
                     ],
                     $this->buildStep('1', '從下方卡片中，找到喜愛的英雄。'),
-                    $this->buildStep('2', '記下英雄名字前的「編號」。'),
-                    $this->buildStep('3', '直接點擊卡片選擇英雄：'),
+                    $this->buildStep('2', '直接點擊卡片選擇英雄即可選角。'),
                 ],
             ],
         ];
