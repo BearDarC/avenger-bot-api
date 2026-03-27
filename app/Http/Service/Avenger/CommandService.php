@@ -357,14 +357,16 @@ class CommandService
                 Storage::move("/UploadPhoto/{$uuid}.jpg", "/UploadPhoto/{$md5}.jpg");
                 HeroImageModel::finalizeAddingImage($user->id, $md5);
                 UserListModel::updateUserStatus($user->id, 'CHOICE');
-                $text = [$text . '圖已上傳~'];
+                $toastText = '圖已上傳~';
+                $text      .= $toastText;
             }
             else
             {
-                $text = [$text . '圖已存在~'];
+                $toastText = '圖已存在~';
+                $text      .= $toastText;
             }
             Storage::delete("/UploadPhoto/{$uuid}.jpg");
-            $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
+            $this->sendToastFlexMsg($lineEventsRequestData, $text, $this->quickReply_1, '#00B900', false, $toastText);
         }
     }
 
