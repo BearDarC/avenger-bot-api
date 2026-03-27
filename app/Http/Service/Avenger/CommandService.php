@@ -17,17 +17,16 @@ class CommandService
 {
     public array $issue = [
         '?'    => [
-            '🧾查英雄編號:' => '秀角',
-            '🧾加英雄名單:' => '加角 英雄名字',
-            '🧾換英雄服務:' => '選角 英雄編號',
-            '🧾加英雄圖片:' => '加圖 英雄編號',
-            '🧾抽英雄圖片:' => '抽 or 抽 英雄編號',
+            '🧾 英雄列表 (更換英雄)' => '秀角',
+            '🖼️ 新增英雄圖片'       => '加圖',
+            '🗳️ 隨機抽英雄圖'       => '抽',
+            '✨ 新增英雄名單'        => '加角',
         ],
         '打王' => [
-            '⚠開啟Boss戰:' => '打王',
-            '⚠打王指令:'   => '參照以下',
-            '攻擊'         => '治療',
-            '防禦'         => '大招',
+            '⚠ 開啟 Boss 戰:' => '打王',
+            '⚠ 戰鬥指令:'     => '參照以下',
+            '攻擊'            => '治療',
+            '防禦'            => '大招',
         ],
     ];
 
@@ -36,6 +35,7 @@ class CommandService
         '打王' => '⚠',
         '忘記' => '❌',
         '秀角' => '🧾',
+        '加圖' => '🖼️',
         '抽'   => '🗳',
     ];
     public array $quickReply_2 = [
@@ -211,9 +211,11 @@ class CommandService
                     $this->sendHeroListFlexMsg($lineEventsRequestData, $this->hero, $this->quickReply_1);
                     break;
                 case '加角':
+                    $themeColor = '#00B900';
                     if (!$content)
                     {
-                        $text .= '請輸入英雄名字~';
+                        $text       .= '請輸入英雄名字';
+                        $themeColor = '#E53935';
                     }
                     else
                     {
@@ -221,7 +223,7 @@ class CommandService
                         $text .= ($content . ($tmp ? '已在清單中~' : '已新增清單~'));
                         if (!$tmp) HeroModel::create(['name' => $content]);
                     }
-                    $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
+                    $this->sendToastFlexMsg($lineEventsRequestData, $text, $this->quickReply_1, $themeColor, false, '新增英雄');
                     break;
                 case '選角':
                     $themeColor = '#00B900'; // 預設成功為綠色

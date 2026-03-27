@@ -96,6 +96,7 @@ class MessageService
             '打王' => '召喚 Boss',
             '忘記' => '忘記圖片',
             '秀角' => '英雄列表',
+            '加圖' => '新增圖片',
             '抽'   => '抽張圖片',
             '攻擊' => '攻擊',
             '治療' => '治療',
@@ -434,42 +435,83 @@ class MessageService
         $themeColor  = ($category === '?') ? '#009688' : '#FF9800'; // Teal & Orange 主題色
 
         $commandRows = [];
-        foreach ($commands as $label => $text)
+        if ($category === '?')
         {
-            // 智慧判斷：如果左邊的字不包含 ':'，代表這行是「兩個指令並排」(例如：攻擊 / 治療)
-            $isCommandPair = !str_contains($label, ':');
-
-            if ($isCommandPair)
+            // 基本指令選單：套用可點擊的清單風格
+            foreach ($commands as $label => $text)
             {
                 $commandRows[] = [
-                    'type'     => 'box',
-                    'layout'   => 'horizontal',
-                    'spacing'  => 'lg',
-                    'contents' => [
-                        $this->buildCommandTag($label, $themeColor),
-                        $this->buildCommandTag($text, $themeColor),
+                    'type'            => 'box',
+                    'layout'          => 'baseline',
+                    'spacing'         => 'md',
+                    'cornerRadius'    => 'md',
+                    'backgroundColor' => '#F8F9FA',
+                    'action'          => [
+                        'type'  => 'message',
+                        'label' => $label,
+                        'text'  => $text,
                     ],
-                ];
-            }
-            else
-            {
-                $commandRows[] = [
-                    'type'       => 'box',
-                    'layout'     => 'horizontal',
-                    'spacing'    => 'lg',
-                    'alignItems' => 'center',
-                    'contents'   => [
+                    'contents'        => [
+                        [
+                            'type'   => 'text',
+                            'text'   => '• ' . $label,
+                            'flex'   => 9,
+                            'size'   => 'sm',
+                            'color'  => '#333333',
+                            'wrap'   => true,
+                            'weight' => 'bold',
+                        ],
                         [
                             'type'  => 'text',
-                            'text'  => $label,
+                            'text'  => '〉',
                             'flex'  => 1,
                             'size'  => 'sm',
-                            'color' => '#666666',
-                            'wrap'  => true,
+                            'color' => '#cccccc',
+                            'align' => 'end',
                         ],
-                        $this->buildCommandTag($text, $themeColor),
-                    ],
+                    ]
                 ];
+            }
+        }
+        else
+        {
+            // 打王指令選單：維持左右標籤風格
+            foreach ($commands as $label => $text)
+            {
+                $isCommandPair = !str_contains($label, ':');
+
+                if ($isCommandPair)
+                {
+                    $commandRows[] = [
+                        'type'     => 'box',
+                        'layout'   => 'horizontal',
+                        'spacing'  => 'lg',
+                        'contents' => [
+                            $this->buildCommandTag($label, $themeColor),
+                            $this->buildCommandTag($text, $themeColor),
+                        ],
+                    ];
+                }
+                else
+                {
+                    $commandRows[] = [
+                        'type'       => 'box',
+                        'layout'     => 'horizontal',
+                        'spacing'    => 'lg',
+                        'alignItems' => 'center',
+                        'contents'   => [
+                            [
+                                'type'  => 'text',
+                                'text'  => $label,
+                                'flex'  => 1,
+                                'size'  => 'sm',
+                                'color' => '#666666',
+                                'wrap'  => true,
+                            ],
+                            $this->buildCommandTag($text, $themeColor),
+                        ],
+                    ];
+                }
             }
         }
 
@@ -546,6 +588,11 @@ class MessageService
             'backgroundColor' => '#f4f4f4',
             'cornerRadius'    => 'md',
             'paddingAll'      => '8px',
+            'action'          => [
+                'type'  => 'message',
+                'label' => $text,
+                'text'  => $text,
+            ],
             'contents'        => [
                 [
                     'type'   => 'text',
