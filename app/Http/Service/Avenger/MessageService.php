@@ -253,7 +253,7 @@ class MessageService
                     ],
                     $this->buildStep('1', '從下方卡片中，找到喜愛的英雄。'),
                     $this->buildStep('2', '記下英雄名字前的「編號」。'),
-                    $this->buildStep('3', '輸入指令來選擇您的英雄：'),
+                    $this->buildStep('3', '直接點擊卡片，或輸入指令選擇英雄：'),
                     $this->buildCommandTag('選角 英雄編號', $themeColor, 1),
                 ],
             ],
@@ -272,6 +272,11 @@ class MessageService
                 'type'     => 'box',
                 'layout'   => 'baseline',
                 'spacing'  => 'md',
+                'action'   => [
+                    'type'  => 'message',
+                    'label' => "選擇 {$name}", // 輔助標籤
+                    'text'  => "選角 {$id}",
+                ],
                 'contents' => [
                     [
                         'type'   => 'text',
@@ -330,7 +335,7 @@ class MessageService
                 'contents'   => [
                     [
                         'type'  => 'text',
-                        'text'  => '請輸入 \'選角 英雄編號\'',
+                        'text'  => '請點擊上方英雄，或輸入 \'選角 英雄編號\'',
                         'align' => 'center',
                         'size'  => 'sm',
                         'color' => '#888888',
