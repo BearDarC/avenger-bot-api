@@ -181,7 +181,7 @@ class MessageService
     /**
      * @throws GuzzleException
      */
-    public function replyHeroListFlexMsg($msg, array $heroList, array $quickReply): void
+    public function replyHeroListFlexMsg($msg, array $heroList, array $quickReply, string $actionPrefix = '選角', string $footerText = '請點擊上方英雄即可選擇'): void
     {
         $heroBubbles   = [];
         $chunkedHeroes = array_chunk($heroList, 10); // 每 10 個英雄一個卡片
@@ -189,7 +189,7 @@ class MessageService
         foreach ($chunkedHeroes as $chunk)
         {
             $title         = "英雄列表";
-            $heroBubbles[] = $this->buildHeroListBubble($title, $chunk);
+            $heroBubbles[] = $this->buildHeroListBubble($title, $chunk, $actionPrefix, $footerText);
         }
 
         $flexMessage = [
@@ -273,7 +273,7 @@ class MessageService
         ];
     }
 
-    private function buildHeroListBubble(string $title, array $heroChunk): array
+    private function buildHeroListBubble(string $title, array $heroChunk, string $actionPrefix = '選角', string $footerText = '請點擊上方英雄即可選擇'): array
     {
         $themeColor = '#00B900';
 
@@ -290,7 +290,7 @@ class MessageService
                 'action'          => [
                     'type'  => 'message',
                     'label' => "選擇 {$name}", // 輔助標籤
-                    'text'  => "選角 {$id}",
+                    'text'  => "{$actionPrefix} {$id}",
                 ],
                 'contents'        => [
                     [
@@ -352,7 +352,7 @@ class MessageService
                 'contents'   => [
                     [
                         'type'  => 'text',
-                        'text'  => '請點擊上方英雄即可選擇',
+                        'text'  => $footerText,
                         'align' => 'center',
                         'size'  => 'sm',
                         'color' => '#888888',

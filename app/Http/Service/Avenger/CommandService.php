@@ -259,11 +259,20 @@ class CommandService
                 case '加圖':
                     if (!$content)
                     {
-                        $text .= '請輸入英雄編號~';
+                        // 呼叫可點選的英雄列表，並替換點擊後的指令為「加圖」
+                        $this->sendHeroListFlexMsg($lineEventsRequestData, $this->hero, $this->quickReply_1, '加圖', '請點擊上方英雄以準備上傳圖片');
+                        return; // 中斷，因為已經發送了 Flex Message
                     }
                     else
                     {
                         $name = HeroModel::find($content)?->name;
+                        if (!$name)
+                        {
+                            $text .= '請輸入正確編號~';
+                            $this->sendToastFlexMsg($lineEventsRequestData, $text, $this->quickReply_1, '#E53935');
+                            return;
+                        }
+
                         if ($user->status == 'ADDING')
                         {
                             HeroImageModel::updateHeroForAddingImage($user_id, $content);
@@ -277,9 +286,9 @@ class CommandService
                                 'status'  => 'ADDING',
                             ]);
                         }
-                        $text .= ('請上傳' . $name . '圖~');
+                        $text .= ('請上傳 ' . $name . ' 的圖片~');
+                        $this->sendToastFlexMsg($lineEventsRequestData, $text, $this->quickReply_1, '#00B900', false, '準備上傳圖片');
                     }
-                    $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
                     break;
                 case '打王':
                     if ($content) return;
@@ -442,10 +451,10 @@ class CommandService
     /**
      * @throws GuzzleException
      */
-    public function sendHeroListFlexMsg($msg, $heroList, $quickReply = []): void
+    public function sendHeroListFlexMsg($msg, $heroList, $quickReply = [], $actionPrefix = '選角', $footerText = '請點擊上方英雄即可選擇'): void
     {
         $messageService = new MessageService();
-        $messageService->replyHeroListFlexMsg($msg, $heroList, $quickReply);
+        $messageService->replyHeroListFlexMsg($msg, $heroList, $quickReply, $actionPrefix, $footerText);
     }
 
     /**
