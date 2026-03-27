@@ -335,7 +335,7 @@ class MessageService
                 'contents'   => [
                     [
                         'type'  => 'text',
-                        'text'  => '請點擊上方英雄，或輸入 \'選角 英雄編號\'',
+                        'text'  => '請點擊上方英雄即可選擇',
                         'align' => 'center',
                         'size'  => 'sm',
                         'color' => '#888888',
