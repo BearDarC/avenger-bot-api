@@ -316,7 +316,7 @@ class MessageService
 
         return [
             'type'   => 'bubble',
-            'size'   => 'micro', // 改用 LINE 官方更小的尺寸 (約 160px~180px)
+            'size'   => 'kilo',
             'header' => [
                 'type'            => 'box',
                 'layout'          => 'vertical',
