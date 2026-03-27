@@ -357,11 +357,11 @@ class CommandService
                 Storage::move("/UploadPhoto/{$uuid}.jpg", "/UploadPhoto/{$md5}.jpg");
                 HeroImageModel::finalizeAddingImage($user->id, $md5);
                 UserListModel::updateUserStatus($user->id, 'CHOICE');
-                $text .= '圖已上傳~';
+                $text = [$text . '圖已上傳~'];
             }
             else
             {
-                $text .= '圖已存在~';
+                $text = [$text . '圖已存在~'];
             }
             Storage::delete("/UploadPhoto/{$uuid}.jpg");
             $this->sendTextMsg($lineEventsRequestData, $text, $this->quickReply_1);
