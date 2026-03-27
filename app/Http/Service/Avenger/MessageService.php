@@ -270,7 +270,8 @@ class MessageService
                     $this->buildStep('2', '記下英雄名字前的「編號」。'),
                     $this->buildStep('3', '直接點擊卡片選擇英雄：'),
                 ],
-            ];
+            ],
+        ];
     }
 
     private function buildHeroListBubble(string $title, array $heroChunk): array
