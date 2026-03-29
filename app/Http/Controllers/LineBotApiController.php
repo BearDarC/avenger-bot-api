@@ -21,7 +21,7 @@ class LineBotApiController extends BaseController
 
         switch ($post['destination'])
         {
-            case 'Uefe30de3b397426776d7881f595de10a': // OmgCharlie
+            case 'Uefe30de3b397426776d7881f595de10a': // Avenger
                 if ($post['events'])
                 {
                     $lineEventsRequestEntity = new LineEventsRequestEntity();
