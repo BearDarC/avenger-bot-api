@@ -926,4 +926,57 @@ class MessageService
             ]
         );
     }
+
+    /**
+     * 回覆 Buttons Template Message
+     * @param mixed $lineEventsRequestData
+     * @param string $altText 替代文字 (用於手機通知欄)
+     * @param string|null $title 標題
+     * @param string $text 訊息文字
+     * @param array $actions 按鈕
+     * @param bool $isQuote 是否引用
+     * @param string|null $thumbnailImageUrl 縮圖 URL
+     * @throws GuzzleException
+     */
+    public function replyButtonsTemplateMsg($lineEventsRequestData, string $altText, ?string $title, string $text, array $actions = [], bool $isQuote = false, ?string $thumbnailImageUrl = null): void
+    {
+        // 按鈕樣板訊息規定至少要有一個按鈕，如果外部沒傳入，就給一個預設的「了解」按鈕
+        if (empty($actions))
+        {
+            $actions = [
+                [
+                    'type'  => 'message',
+                    'label' => '了解',
+                    'text'  => '了解',
+                ],
+            ];
+        }
+
+        $template = [
+            'type'    => 'buttons',
+            'text'    => mb_substr($text, 0, 160), // API 限制：內文最多 160 字
+            'actions' => $actions,
+        ];
+
+        if ($title) $template['title'] = mb_substr($title, 0, 40); // API 限制：標題最多 40 字
+        if ($thumbnailImageUrl) $template['thumbnailImageUrl'] = $thumbnailImageUrl;
+
+        $message = [
+            'type'     => 'template',
+            'altText'  => $altText,
+            'template' => $template,
+        ];
+
+        if ($isQuote && isset($lineEventsRequestData->getMessage()['quoteToken'])) $message['quoteToken'] = $lineEventsRequestData->getMessage()['quoteToken'];
+
+        $body = [
+            'replyToken' => $lineEventsRequestData->getReplyToken(),
+            'messages'   => [$message],
+        ];
+
+        $this->client->request('POST', ($this->address . '/reply'), [
+            'headers' => $this->headers,
+            'body'    => json_encode($body)
+        ]);
+    }
 }

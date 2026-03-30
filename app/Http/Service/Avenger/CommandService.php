@@ -151,7 +151,16 @@ class CommandService
             if (!empty($finalMessages))
             {
                 // 發現錯字！彈出橘色的警告小卡片，並引用原本的訊息
-                $this->sendToastFlexMsg($lineEventsRequestData, $finalMessages, [], '#FF9800', true, '嗶嗶嗶！有錯字！');
+                // Flex Message 不支援引用回覆，改用 Buttons Template Message
+                $this->sendButtonsTemplateMsg(
+                    $lineEventsRequestData,
+                    '嗶嗶嗶！有錯字！', // 替代文字 (手機通知欄顯示)
+                    '偵測到錯字！', // 卡片標題
+                    implode("\n", $finalMessages), // 卡片文字
+                    [], // 按鈕 (留空會自動產生「了解」按鈕)
+                    true, // 啟用引用回覆
+                    'https://i.imgur.com/3T5tT9M.png' // 縮圖 URL (黃色警告標誌)
+                );
             }
             return;
         }
@@ -468,5 +477,14 @@ class CommandService
     {
         $messageService = new MessageService();
         $messageService->replyToastFlexMsg($msg, $text, $quickReply, $themeColor, $isQuote, $altText);
+    }
+
+    /**
+     * @throws GuzzleException
+     */
+    public function sendButtonsTemplateMsg($msg, $altText, $title, $text, $actions = [], $isQuote = false, $thumbnailImageUrl = null): void
+    {
+        $messageService = new MessageService();
+        $messageService->replyButtonsTemplateMsg($msg, $altText, $title, $text, $actions, $isQuote, $thumbnailImageUrl);
     }
 }
