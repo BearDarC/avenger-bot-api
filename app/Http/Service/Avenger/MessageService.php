@@ -845,7 +845,7 @@ class MessageService
     /**
      * @throws GuzzleException
      */
-    public function replyToastFlexMsg($msg, $text, array $quickReply, string $themeColor, bool $isQuote = false, string $altText = '系統通知'): void
+    public function replyToastFlexMsg($msg, $text, array $quickReply, string $themeColor, bool $isQuote = false, string $altText = '系統通知', ?string $quoteText = null): void
     {
         if (!is_array($text))
         {
@@ -864,9 +864,11 @@ class MessageService
         // 解決方案：如果需要引用，先在訊息陣列最前方加入一則帶有 quoteToken 的純文字訊息。
         if ($isQuote && isset($msg->getMessage()['quoteToken']))
         {
-            $messages[] = [
+            // 如果有提供獨立的引用文字就使用它，否則使用 altText 加上箭頭作為備用
+            $textForQuote = $quoteText ?? ('👉 ' . $altText);
+            $messages[]   = [
                 'type'       => 'text',
-                'text'       => '👉 ' . $altText,
+                'text'       => $textForQuote,
                 'quoteToken' => $msg->getMessage()['quoteToken']
             ];
         }

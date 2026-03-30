@@ -172,6 +172,7 @@ class CommandService
                     [],
                     '#FF9800', // 警告橘
                     true, // 啟用引用回覆
+                    '嗶嗶嗶~ 有錯字！',
                     $typoResult['random_reply']
                 );
             }
@@ -503,9 +504,9 @@ class CommandService
     /**
      * @throws GuzzleException
      */
-    public function sendToastFlexMsg($msg, $text, $quickReply = [], $themeColor = '#00B900', $isQuote = false, $altText = '系統通知'): void
+    public function sendToastFlexMsg($msg, $text, $quickReply = [], $themeColor = '#00B900', $isQuote = false, $altText = '系統通知', ?string $quoteText = null): void
     {
-        $this->messageService->replyToastFlexMsg($msg, $text, $quickReply, $themeColor, $isQuote, $altText);
+        $this->messageService->replyToastFlexMsg($msg, $text, $quickReply, $themeColor, $isQuote, $altText, $quoteText);
     }
 
     /**
