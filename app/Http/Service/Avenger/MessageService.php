@@ -865,7 +865,7 @@ class MessageService
         if ($isQuote && isset($msg->getMessage()['quoteToken']))
         {
             // 如果有提供獨立的引用文字就使用它，否則使用 altText 加上箭頭作為備用
-            $textForQuote = $quoteText ?? ('👉 ' . $altText);
+            $textForQuote = $quoteText ?? $altText;
             $messages[]   = [
                 'type'       => 'text',
                 'text'       => $textForQuote,
