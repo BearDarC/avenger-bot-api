@@ -162,17 +162,17 @@ class CommandService
         $checkUserId = $lineEventsRequestData->getSource()['userId'];
         if ($checkUserId == 'U2795d85e0b067d443d2646d857a5cbc8')
         {
-            $finalMessages = $this->commandCheckTextTypo($userMessage);
-            if (!empty($finalMessages))
+            $typoResult = $this->commandCheckTextTypo($userMessage);
+            if (!empty($typoResult))
             {
                 // 發現錯字！使用複合式回覆，發送一則純文字引用 + 一張橘色的警告小卡片
                 $this->sendToastFlexMsg(
                     $lineEventsRequestData,
-                    $finalMessages,
+                    $typoResult['corrections'],
                     [],
                     '#FF9800', // 警告橘
                     true, // 啟用引用回覆
-                    '嗶嗶嗶！有錯字！'
+                    $typoResult['random_reply']
                 );
             }
             return;
@@ -412,19 +412,27 @@ class CommandService
 
     public function commandCheckTextTypo($userMessage): array
     {
-        $typoReplyMap   = TypoReplyModel::all();
-        $typoMap        = TypoListModel::pluck('correct', 'wrong')->all();
-        $messagesToSend = [];
+        $typoMap     = TypoListModel::pluck('correct', 'wrong')->all();
+        $corrections = [];
         foreach ($typoMap as $wrong => $correct)
         {
             if (Str::contains($userMessage, $wrong))
             {
-                $randomReply      = $typoReplyMap->random()->reply;
-                $messagesToSend[] = "$randomReply $correct";
+                $corrections[] = $correct;
             }
         }
 
-        return array_slice($messagesToSend, 0, 5);
+        if (empty($corrections))
+        {
+            return [];
+        }
+
+        $randomReply = TypoReplyModel::inRandomOrder()->first()->reply ?? '你是不是想說...';
+
+        return [
+            'random_reply' => $randomReply,
+            'corrections'  => array_slice($corrections, 0, 5)
+        ];
     }
 
     public function addTypoList($wrongText, $correctText): void
