@@ -859,7 +859,19 @@ class MessageService
         }
 
         $messages = [];
-        $cnt      = count($text);
+
+        // LINE API 限制：Flex Message 不支援 quoteToken。
+        // 解決方案：如果需要引用，先在訊息陣列最前方加入一則帶有 quoteToken 的純文字訊息。
+        if ($isQuote && isset($msg->getMessage()['quoteToken']))
+        {
+            $messages[] = [
+                'type'       => 'text',
+                'text'       => '👉 ' . $altText,
+                'quoteToken' => $msg->getMessage()['quoteToken']
+            ];
+        }
+
+        $cnt = count($text);
 
         foreach ($text as $k => $v)
         {
@@ -896,12 +908,6 @@ class MessageService
                 'altText'  => $altText,
                 'contents' => $flexContent,
             ];
-
-            // 加入引用功能
-            if ($isQuote && isset($msg->getMessage()['quoteToken']))
-            {
-                $message['quoteToken'] = $msg->getMessage()['quoteToken'];
-            }
 
             // 只有最後一個泡泡需要附上 QuickReply
             if (!empty($quickReply) && $cnt == $k + 1)
@@ -967,11 +973,24 @@ class MessageService
             'template' => $template,
         ];
 
-        if ($isQuote && isset($lineEventsRequestData->getMessage()['quoteToken'])) $message['quoteToken'] = $lineEventsRequestData->getMessage()['quoteToken'];
+        $messagesToSend = [];
+
+        // LINE API 限制：Template Message 也不支援 quoteToken。
+        // 同樣採用複合式回覆：先回覆純文字以觸發引用，再緊接著顯示樣板卡片。
+        if ($isQuote && isset($lineEventsRequestData->getMessage()['quoteToken']))
+        {
+            $messagesToSend[] = [
+                'type'       => 'text',
+                'text'       => '👉 ' . $altText,
+                'quoteToken' => $lineEventsRequestData->getMessage()['quoteToken']
+            ];
+        }
+
+        $messagesToSend[] = $message;
 
         $body = [
             'replyToken' => $lineEventsRequestData->getReplyToken(),
-            'messages'   => [$message],
+            'messages'   => $messagesToSend,
         ];
 
         $this->client->request('POST', ($this->address . '/reply'), [
