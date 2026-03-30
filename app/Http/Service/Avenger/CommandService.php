@@ -165,16 +165,14 @@ class CommandService
             $finalMessages = $this->commandCheckTextTypo($userMessage);
             if (!empty($finalMessages))
             {
-                // 發現錯字！彈出橘色的警告小卡片，並引用原本的訊息
-                // Flex Message 不支援引用回覆，改用 Buttons Template Message
-                $this->sendButtonsTemplateMsg(
+                // 發現錯字！使用複合式回覆，發送一則純文字引用 + 一張橘色的警告小卡片
+                $this->sendToastFlexMsg(
                     $lineEventsRequestData,
-                    '嗶嗶嗶！有錯字！', // 替代文字 (手機通知欄顯示)
-                    '偵測到錯字！', // 卡片標題
-                    implode("\n", $finalMessages), // 卡片文字
-                    [], // 按鈕 (留空會自動產生「了解」按鈕)
+                    $finalMessages,
+                    [],
+                    '#FF9800', // 警告橘
                     true, // 啟用引用回覆
-                    'https://i.imgur.com/3T5tT9M.png' // 縮圖 URL (黃色警告標誌)
+                    '嗶嗶嗶！有錯字！'
                 );
             }
             return;
@@ -507,7 +505,6 @@ class CommandService
      */
     public function sendButtonsTemplateMsg($msg, $altText, $title, $text, $actions = [], $isQuote = false, $thumbnailImageUrl = null): void
     {
-        $messageService = new MessageService();
-        $messageService->replyButtonsTemplateMsg($msg, $altText, $title, $text, $actions, $isQuote, $thumbnailImageUrl);
+        $this->messageService->replyButtonsTemplateMsg($msg, $altText, $title, $text, $actions, $isQuote, $thumbnailImageUrl);
     }
 }
