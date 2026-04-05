@@ -165,8 +165,8 @@ class CommandService
         }
 
         $checkUserId = $lineEventsRequestData->getSource()['userId'];
-        if ($checkUserId == 'U2795d85e0b067d443d2646d857a5cbc8')
-        {
+//        if ($checkUserId == 'U2795d85e0b067d443d2646d857a5cbc8')
+//        {
             // 取得觸發者的內部資料庫 ID
             $internalUserId = UserListModel::getIdByLineId($checkUserId);
             $typoResult     = $this->commandCheckTextTypo($userMessage, $internalUserId);
@@ -183,8 +183,8 @@ class CommandService
                     $typoResult['random_reply']
                 );
             }
-            return;
-        }
+//            return;
+//        }
 
         $user = UserListModel::findByLineId($channel);
 
