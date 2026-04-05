@@ -23,9 +23,9 @@ class CommandService
             '🖼️ 新增英雄圖片'       => '加圖',
             '🗳️ 隨機抽英雄圖'       => '抽',
             '✨ 新增英雄名單'        => '加角',
-            '🏆 錯字排行榜'          => '錯字排行',
-            '👤 我的錯字統計'        => '我的錯字',
-            '🔥 熱門易錯字'          => '熱門錯字',
+            //'🏆 錯字排行榜'          => '錯字排行',
+            //'👤 我的錯字統計'        => '我的錯字',
+            //'🔥 熱門易錯字'          => '熱門錯字',
         ],
         '打王' => [
             '⚠ 召喚 Boss' => '打王',
@@ -560,7 +560,7 @@ class CommandService
                     TypoLogModel::create([
                         'user_id'    => $userId,
                         'typo_id'    => $typo->id,
-                        // 'wrong_text' => $typo->wrong,
+                        //'wrong_text' => $typo->wrong,
                         'wrong_text' => mb_substr($userMessage, 0, 255),
                     ]);
                 }
