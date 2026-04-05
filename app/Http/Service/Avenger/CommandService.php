@@ -7,6 +7,7 @@ use App\Models\Backend\TypoReplyModel;
 use App\Models\Front\HeroModel;
 use Discord\Discord;
 use App\Models\Avenger\UserListModel;
+use App\Models\Avenger\TypoLogModel;
 use App\Models\Avenger\UserSelectHeroModel;
 use App\Models\Avenger\HeroImageModel;
 use App\Models\Avenger\UserBossAbilityModel;
@@ -115,10 +116,14 @@ class CommandService
         {
             case 'join':
             case 'follow':
+                $displayName = ($this->platform === 'line' && method_exists($this->messageService, 'getProfile')) ? $this->messageService->getProfile($channel) : null;
+
                 UserListModel::create([
-                    'userId'   => $channel,
-                    'status'   => 'UNCHOICE',
-                    'platform' => 'line',
+                    'userId'          => $channel,
+                    'name'            => $displayName,
+                    'name_updated_at' => now(),
+                    'status'          => 'UNCHOICE',
+                    'platform'        => 'line',
                 ]);
 
                 $this->sendWelcomeMsg($lineEventsRequestData, $this->hero, $this->quickReply_1);
@@ -162,7 +167,9 @@ class CommandService
         $checkUserId = $lineEventsRequestData->getSource()['userId'];
         if ($checkUserId == 'U2795d85e0b067d443d2646d857a5cbc8')
         {
-            $typoResult = $this->commandCheckTextTypo($userMessage);
+            // 取得觸發者的內部資料庫 ID
+            $internalUserId = UserListModel::getIdByLineId($checkUserId);
+            $typoResult     = $this->commandCheckTextTypo($userMessage, $internalUserId);
             if (!empty($typoResult))
             {
                 // 發現錯字！使用複合式回覆，發送一則純文字引用 + 一張橘色的警告小卡片
@@ -184,14 +191,42 @@ class CommandService
         // Handle new user creation for both platforms
         if (!$user)
         {
+            $displayName = null;
+            if ($this->platform === 'line' && method_exists($this->messageService, 'getProfile'))
+            {
+                $displayName = $this->messageService->getProfile($channel);
+            }
+
             UserListModel::create([
-                'userId'   => $channel,
-                'status'   => 'UNCHOICE',
-                'platform' => $this->platform,
+                'userId'          => $channel,
+                'name'            => $displayName,
+                'name_updated_at' => now(),
+                'status'          => 'UNCHOICE',
+                'platform'        => $this->platform,
             ]);
             // For a new user, always show the welcome message and stop further processing.
             $this->sendWelcomeMsg($lineEventsRequestData, $this->hero, $this->quickReply_1);
             return;
+        }
+
+        // 定期更新玩家名稱 (7 天更新一次，避免頻繁呼叫 LINE API 導致機器人變慢)
+        $needsNameUpdate = false;
+        if (empty($user->name))
+        {
+            $needsNameUpdate = true;
+        }
+        elseif ($this->platform === 'line' && (empty($user->name_updated_at) || \Carbon\Carbon::parse($user->name_updated_at)->diffInDays(now()) >= 7))
+        {
+            $needsNameUpdate = true;
+        }
+
+        if ($needsNameUpdate && $this->platform === 'line' && method_exists($this->messageService, 'getProfile'))
+        {
+            $displayName = $this->messageService->getProfile($channel);
+            if ($displayName)
+            {
+                $user->update(['name' => $displayName, 'name_updated_at' => now()]);
+            }
         }
 
         // Block commands if user has not chosen a hero yet
@@ -411,15 +446,26 @@ class CommandService
         }
     }
 
-    public function commandCheckTextTypo($userMessage): array
+    public function commandCheckTextTypo($userMessage, $userId = null): array
     {
-        $typoMap     = TypoListModel::pluck('correct', 'wrong')->all();
+        // 改為撈出完整的 Model，以取得 typo_id
+        $typos       = TypoListModel::all();
         $corrections = [];
-        foreach ($typoMap as $wrong => $correct)
+        foreach ($typos as $typo)
         {
-            if (Str::contains($userMessage, $wrong))
+            if (Str::contains($userMessage, $typo->wrong))
             {
-                $corrections[] = $correct;
+                $corrections[] = $typo->correct;
+
+                // 如果有抓到使用者，就寫入錯字明細表
+                if ($userId)
+                {
+                    TypoLogModel::create([
+                        'user_id'    => $userId,
+                        'typo_id'    => $typo->id,
+                        'wrong_text' => $typo->wrong,
+                    ]);
+                }
             }
         }
 
@@ -428,7 +474,7 @@ class CommandService
             return [];
         }
 
-        $randomReply = TypoReplyModel::inRandomOrder()->first()->reply ?? '你是不是想說...';
+        $randomReply = TypoReplyModel::inRandomOrder()->first()->reply;
 
         return [
             'random_reply' => $randomReply,

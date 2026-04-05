@@ -28,6 +28,48 @@ class MessageService
     }
 
     /**
+     * 取得 LINE 使用者或群組的顯示名稱
+     */
+    public function getProfile(string $id): ?string
+    {
+        try
+        {
+            if (str_starts_with($id, 'U'))
+            {
+                // 取得個人名稱
+                $response = $this->client->request(
+                    'GET',
+                    'https://api.line.me/v2/bot/profile/' . $id,
+                    ['headers' => $this->headers]
+                );
+                if ($response->getStatusCode() == 200)
+                {
+                    return json_decode($response->getBody()->getContents(), true)['displayName'] ?? null;
+                }
+            }
+            elseif (str_starts_with($id, 'C'))
+            {
+                // 取得群組名稱
+                $response = $this->client->request(
+                    'GET',
+                    'https://api.line.me/v2/bot/group/' . $id . '/summary',
+                    ['headers' => $this->headers]
+                );
+                if ($response->getStatusCode() == 200)
+                {
+                    return json_decode($response->getBody()->getContents(), true)['groupName'] ?? null;
+                }
+            }
+        }
+        catch (\Exception $e)
+        {
+            Log::warning('無法取得 LINE 名稱: ' . $id . ' - ' . $e->getMessage());
+        }
+
+        return null;
+    }
+
+    /**
      * @throws GuzzleException
      */
     public function replyTextMsg($msg, $text, $quickReply, $isQuote): void
