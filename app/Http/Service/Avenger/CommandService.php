@@ -463,7 +463,8 @@ class CommandService
                     TypoLogModel::create([
                         'user_id'    => $userId,
                         'typo_id'    => $typo->id,
-                        'wrong_text' => $typo->wrong,
+//                        'wrong_text' => $typo->wrong,
+                        'wrong_text' => mb_substr($userMessage, 0, 255),
                     ]);
                 }
             }
