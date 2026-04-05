@@ -23,6 +23,9 @@ class CommandService
             '🖼️ 新增英雄圖片'       => '加圖',
             '🗳️ 隨機抽英雄圖'       => '抽',
             '✨ 新增英雄名單'        => '加角',
+            '🏆 錯字排行榜'          => '錯字排行',
+            '👤 我的錯字統計'        => '我的錯字',
+            '🔥 熱門易錯字'          => '熱門錯字',
         ],
         '打王' => [
             '⚠ 召喚 Boss' => '打王',
@@ -253,6 +256,66 @@ class CommandService
             case '?':
                 $this->sendFlexMsg($lineEventsRequestData, $this->issue);
                 break;
+            case '錯字排行':
+                list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
+
+                $query = TypoLogModel::query();
+                if ($start && $end)
+                {
+                    $query->whereBetween('created_at', [$start, $end]);
+                }
+
+                $leaders = $query->selectRaw('user_id, count(*) as total')
+                    ->groupBy('user_id')
+                    ->orderByDesc('total')
+                    ->limit(5)
+                    ->with('user')
+                    ->get();
+                $this->messageService->replyTypoLeaderboardFlexMsg($lineEventsRequestData, $leaders, $this->quickReply_1, $timeLabel);
+                break;
+            case '我的錯字':
+                list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
+
+                $query = TypoLogModel::where('user_id', $user_id);
+                if ($start && $end)
+                {
+                    $query->whereBetween('created_at', [$start, $end]);
+                }
+
+                $myTypos = $query->selectRaw('typo_id, count(*) as total')
+                    ->groupBy('typo_id')
+                    ->orderByDesc('total')
+                    ->limit(5)
+                    ->with('typo')
+                    ->get();
+
+                $userName = $user->name ?? '你';
+                $this->messageService->replyPersonalTypoFlexMsg(
+                    $lineEventsRequestData,
+                    $userName,
+                    $myTypos,
+                    $this->quickReply_1,
+                    $timeLabel
+                );
+                break;
+            case '熱門錯字':
+                list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
+
+                $query = TypoLogModel::query();
+                if ($start && $end)
+                {
+                    $query->whereBetween('created_at', [$start, $end]);
+                }
+
+                $topTypos = $query->selectRaw('typo_id, count(*) as total')
+                    ->groupBy('typo_id')
+                    ->orderByDesc('total')
+                    ->limit(5)
+                    ->with('typo')
+                    ->get();
+
+                $this->messageService->replyTopTyposFlexMsg($lineEventsRequestData, $topTypos, $this->quickReply_1, $timeLabel);
+                break;
             case '抽':
                 $data = HeroImageModel::query();
                 if (count($messageArrry) == 2 && is_numeric($command)) $data->where('hero_id', $content);
@@ -446,6 +509,40 @@ class CommandService
         }
     }
 
+    /**
+     * 解析使用者輸入的時間關鍵字，並回傳 [開始時間, 結束時間, 時間標籤]
+     */
+    private function getTimeRangeAndLabel(?string $keyword): array
+    {
+        $now = \Carbon\Carbon::now();
+        switch ($keyword)
+        {
+            case '全部':
+            case '所有':
+                return [null, null, '全部'];
+            case '上週':
+            case '上一週':
+                return [$now->copy()->subWeek()->startOfWeek(\Carbon\Carbon::MONDAY), $now->copy()->subWeek()->endOfWeek(\Carbon\Carbon::SUNDAY), '上週'];
+            case '本月':
+            case '這個月':
+            case '一個月':
+                return [$now->copy()->startOfMonth(), $now->copy()->endOfMonth(), '本月'];
+            case '上月':
+            case '上個月':
+                return [$now->copy()->subMonth()->startOfMonth(), $now->copy()->subMonth()->endOfMonth(), '上個月'];
+            case '今年':
+                return [$now->copy()->startOfYear(), $now->copy()->endOfYear(), '今年'];
+            case '去年':
+                return [$now->copy()->subYear()->startOfYear(), $now->copy()->subYear()->endOfYear(), '去年'];
+            case '本週':
+            case '這週':
+            case '一週':
+            default:
+                // 預設為本週
+                return [$now->copy()->startOfWeek(\Carbon\Carbon::MONDAY), $now->copy()->endOfWeek(\Carbon\Carbon::SUNDAY), '本週'];
+        }
+    }
+
     public function commandCheckTextTypo($userMessage, $userId = null): array
     {
         // 改為撈出完整的 Model，以取得 typo_id
@@ -463,7 +560,7 @@ class CommandService
                     TypoLogModel::create([
                         'user_id'    => $userId,
                         'typo_id'    => $typo->id,
-//                        'wrong_text' => $typo->wrong,
+                        // 'wrong_text' => $typo->wrong,
                         'wrong_text' => mb_substr($userMessage, 0, 255),
                     ]);
                 }

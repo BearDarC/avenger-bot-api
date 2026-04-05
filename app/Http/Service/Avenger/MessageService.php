@@ -1042,4 +1042,269 @@ class MessageService
             'body'    => json_encode($body)
         ]);
     }
+
+    /**
+     * 回覆錯字排行榜 Flex Message
+     * @throws GuzzleException
+     */
+    public function replyTypoLeaderboardFlexMsg($msg, $leaders, $quickReply, string $timeLabel = '本週'): void
+    {
+        $themeColor = '#FF9800'; // 橘色主題
+        $rows       = [];
+
+        $medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
+
+        foreach ($leaders as $index => $leader)
+        {
+            $medal = $medals[$index] ?? '🏅';
+            $name  = $leader->user->name ?? '未知英雄';
+            $count = $leader->total;
+
+            $rows[] = [
+                'type'     => 'box',
+                'layout'   => 'baseline',
+                'spacing'  => 'sm',
+                'contents' => [
+                    [
+                        'type' => 'text',
+                        'text' => $medal,
+                        'flex' => 1,
+                        'size' => 'md',
+                    ],
+                    [
+                        'type'   => 'text',
+                        'text'   => $name,
+                        'flex'   => 5,
+                        'size'   => 'md',
+                        'weight' => 'bold',
+                        'color'  => '#333333',
+                    ],
+                    [
+                        'type'   => 'text',
+                        'text'   => $count . ' 次',
+                        'flex'   => 3,
+                        'size'   => 'sm',
+                        'color'  => '#E53935',
+                        'align'  => 'end',
+                        'weight' => 'bold',
+                    ]
+                ]
+            ];
+        }
+
+        if (empty($rows))
+        {
+            $rows[] = [
+                'type'  => 'text',
+                'text'  => "{$timeLabel}還沒有人打錯字哦！繼續保持！",
+                'size'  => 'sm',
+                'color' => '#888888',
+                'align' => 'center'
+            ];
+        }
+
+        $flexContent = $this->buildStatsBubble("🏆 {$timeLabel}錯字排行榜", "Top 5 Typo Kings ({$timeLabel})", $themeColor, $rows);
+
+        $message = [
+            'type'     => 'flex',
+            'altText'  => '錯字排行榜',
+            'contents' => $flexContent,
+        ];
+
+        if (!empty($quickReply)) $message['quickReply'] = $this->quickReply($quickReply);
+
+        $this->client->request('POST', ($this->address . '/reply'), [
+            'headers' => $this->headers,
+            'body'    => json_encode(['replyToken' => $msg->getReplyToken(), 'messages' => [$message]])
+        ]);
+    }
+
+    /**
+     * 回覆個人錯字統計 Flex Message
+     * @throws GuzzleException
+     */
+    public function replyPersonalTypoFlexMsg($msg, $userName, $typos, $quickReply, string $timeLabel = '本週'): void
+    {
+        $themeColor = '#009688'; // 藍綠色主題
+        $rows       = [];
+
+        foreach ($typos as $typo)
+        {
+            $wrongText   = $typo->typo->wrong ?? '未知錯字';
+            $correctText = $typo->typo->correct ?? '?';
+            $count       = $typo->total;
+
+            $rows[] = [
+                'type'     => 'box',
+                'layout'   => 'baseline',
+                'spacing'  => 'sm',
+                'contents' => [
+                    [
+                        'type'  => 'text',
+                        'text'  => '• ' . $wrongText,
+                        'flex'  => 5,
+                        'size'  => 'md',
+                        'color' => '#333333',
+                    ],
+                    [
+                        'type'  => 'text',
+                        'text'  => '👉 ' . $correctText,
+                        'flex'  => 4,
+                        'size'  => 'sm',
+                        'color' => '#00B900',
+                    ],
+                    [
+                        'type'   => 'text',
+                        'text'   => $count . ' 次',
+                        'flex'   => 2,
+                        'size'   => 'sm',
+                        'color'  => '#E53935',
+                        'align'  => 'end',
+                        'weight' => 'bold',
+                    ]
+                ]
+            ];
+        }
+
+        if (empty($rows))
+        {
+            $rows[] = [
+                'type'  => 'text',
+                'text'  => "太完美了！你{$timeLabel}沒有任何錯字紀錄！",
+                'size'  => 'sm',
+                'color' => '#888888',
+                'align' => 'center'
+            ];
+        }
+
+        $flexContent = $this->buildStatsBubble("{$userName} {$timeLabel}錯字紀錄", "Personal Typo Stats ({$timeLabel})", $themeColor, $rows);
+
+        $message = [
+            'type'     => 'flex',
+            'altText'  => "{$userName} 的錯字紀錄",
+            'contents' => $flexContent,
+        ];
+
+        if (!empty($quickReply)) $message['quickReply'] = $this->quickReply($quickReply);
+
+        $this->client->request('POST', ($this->address . '/reply'), [
+            'headers' => $this->headers,
+            'body'    => json_encode(['replyToken' => $msg->getReplyToken(), 'messages' => [$message]])
+        ]);
+    }
+
+    /**
+     * 回覆熱門易錯字排行榜 Flex Message
+     * @throws GuzzleException
+     */
+    public function replyTopTyposFlexMsg($msg, $typos, $quickReply, string $timeLabel = '本週'): void
+    {
+        $themeColor = '#9C27B0'; // 紫色主題 (與其他排行榜區分)
+        $rows       = [];
+
+        $medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
+
+        foreach ($typos as $index => $typo)
+        {
+            $medal       = $medals[$index] ?? '🏅';
+            $wrongText   = $typo->typo->wrong ?? '未知錯字';
+            $correctText = $typo->typo->correct ?? '?';
+            $count       = $typo->total;
+
+            $rows[] = [
+                'type'     => 'box',
+                'layout'   => 'baseline',
+                'spacing'  => 'sm',
+                'contents' => [
+                    [
+                        'type' => 'text',
+                        'text' => $medal,
+                        'flex' => 1,
+                        'size' => 'md',
+                    ],
+                    [
+                        'type'   => 'text',
+                        'text'   => $wrongText . ' 👉 ' . $correctText,
+                        'flex'   => 6,
+                        'size'   => 'sm',
+                        'weight' => 'bold',
+                        'color'  => '#333333',
+                    ],
+                    [
+                        'type'   => 'text',
+                        'text'   => $count . ' 次',
+                        'flex'   => 2,
+                        'size'   => 'sm',
+                        'color'  => '#E53935',
+                        'align'  => 'end',
+                        'weight' => 'bold',
+                    ]
+                ]
+            ];
+        }
+
+        if (empty($rows))
+        {
+            $rows[] = [
+                'type'  => 'text',
+                'text'  => "{$timeLabel}還沒有任何錯字紀錄！",
+                'size'  => 'sm',
+                'color' => '#888888',
+                'align' => 'center'
+            ];
+        }
+
+        $flexContent = $this->buildStatsBubble("🔥 {$timeLabel}熱門易錯字", "Top 5 Typos ({$timeLabel})", $themeColor, $rows);
+
+        $message = [
+            'type'     => 'flex',
+            'altText'  => '熱門易錯字排行',
+            'contents' => $flexContent,
+        ];
+
+        if (!empty($quickReply)) $message['quickReply'] = $this->quickReply($quickReply);
+
+        $this->client->request('POST', ($this->address . '/reply'), [
+            'headers' => $this->headers,
+            'body'    => json_encode(['replyToken' => $msg->getReplyToken(), 'messages' => [$message]])
+        ]);
+    }
+
+    /**
+     * 共用的統計卡片產生器
+     */
+    private function buildStatsBubble(string $title, string $subtitle, string $themeColor, array $rows): array
+    {
+        return [
+            'type'   => 'bubble',
+            'header' => [
+                'type'            => 'box',
+                'layout'          => 'vertical',
+                'backgroundColor' => $themeColor,
+                'paddingAll'      => '20px',
+                'contents'        => [
+                    [
+                        'type'   => 'text',
+                        'text'   => $title,
+                        'weight' => 'bold',
+                        'size'   => 'lg',
+                        'color'  => '#ffffff',
+                    ],
+                    [
+                        'type'  => 'text',
+                        'text'  => $subtitle,
+                        'size'  => 'xs',
+                        'color' => '#ffffffcc'
+                    ]
+                ],
+            ],
+            'body'   => [
+                'type'       => 'box',
+                'layout'     => 'vertical',
+                'spacing'    => 'md',
+                'paddingAll' => '20px',
+                'contents'   => $rows,
+            ]
+        ];
+    }
 }
