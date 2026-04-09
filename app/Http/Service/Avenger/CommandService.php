@@ -8,6 +8,7 @@ use App\Models\Front\HeroModel;
 use Discord\Discord;
 use App\Models\Avenger\UserListModel;
 use App\Models\Avenger\TypoLogModel;
+use App\Models\Avenger\TypoListenGroupModel;
 use App\Models\Avenger\UserSelectHeroModel;
 use App\Models\Avenger\HeroImageModel;
 use App\Models\Avenger\UserBossAbilityModel;
@@ -167,12 +168,32 @@ class CommandService
             return;
         }
 
-        $checkUserId = $lineEventsRequestData->getSource()['userId'];
-//        if ($checkUserId == 'U2795d85e0b067d443d2646d857a5cbc8')
-//        {
-            // 取得觸發者的內部資料庫 ID
-            $internalUserId = UserListModel::getIdByLineId($checkUserId);
-            $typoResult     = $this->commandCheckTextTypo($userMessage, $internalUserId);
+        $checkUserId = $lineEventsRequestData->getSource()['userId'] ?? null;
+
+        // 檢查這個群組/頻道是否有在資料庫中被啟用錯字檢查
+        if (TypoListenGroupModel::isTypoCheckEnabled($channel))
+        {
+            // 確保發言的「個人」有存在於資料庫中 (解決部分人不寫入 DB 的問題)
+            $internalUserId = null;
+            if ($checkUserId)
+            {
+                $individualUser = UserListModel::findByLineId($checkUserId);
+                if (!$individualUser)
+                {
+                    // 如果這個人是第一次在群組發言，且從未私訊過機器人，就立刻幫他建檔
+                    $displayName    = ($this->platform === 'line' && method_exists($this->messageService, 'getProfile')) ? $this->messageService->getProfile($checkUserId) : null;
+                    $individualUser = UserListModel::create([
+                        'userId'          => $checkUserId,
+                        'name'            => $displayName,
+                        'name_updated_at' => now(),
+                        'status'          => 'UNCHOICE',
+                        'platform'        => $this->platform,
+                    ]);
+                }
+                $internalUserId = $individualUser->id;
+            }
+
+            $typoResult = $this->commandCheckTextTypo($userMessage, $internalUserId);
             if (!empty($typoResult))
             {
                 // 發現錯字！使用複合式回覆，發送一則純文字引用 + 一張橘色的警告小卡片
@@ -186,8 +207,7 @@ class CommandService
                     $typoResult['random_reply']
                 );
             }
-//            return;
-//        }
+        }
 
         $user = UserListModel::findByLineId($channel);
 
