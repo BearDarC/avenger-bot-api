@@ -30,16 +30,26 @@ class MessageService
     /**
      * 取得 LINE 使用者或群組的顯示名稱
      */
-    public function getProfile(string $id): ?string
+    public function getProfile(string $id, ?string $sourceId = null): ?string
     {
         try
         {
             if (str_starts_with($id, 'U'))
             {
                 // 取得個人名稱
+                $endpoint = 'https://api.line.me/v2/bot/profile/' . $id;
+                
+                if ($sourceId) {
+                    if (str_starts_with($sourceId, 'C')) {
+                        $endpoint = 'https://api.line.me/v2/bot/group/' . $sourceId . '/member/' . $id;
+                    } elseif (str_starts_with($sourceId, 'R')) {
+                        $endpoint = 'https://api.line.me/v2/bot/room/' . $sourceId . '/member/' . $id;
+                    }
+                }
+
                 $response = $this->client->request(
                     'GET',
-                    'https://api.line.me/v2/bot/profile/' . $id,
+                    $endpoint,
                     ['headers' => $this->headers]
                 );
                 if ($response->getStatusCode() == 200)

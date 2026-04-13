@@ -181,7 +181,7 @@ class CommandService
                 if (!$individualUser)
                 {
                     // 如果這個人是第一次在群組發言，且從未私訊過機器人，就立刻幫他建檔
-                    $displayName    = ($this->platform === 'line' && method_exists($this->messageService, 'getProfile')) ? $this->messageService->getProfile($checkUserId) : null;
+                    $displayName    = ($this->platform === 'line' && method_exists($this->messageService, 'getProfile')) ? $this->messageService->getProfile($checkUserId, $channel) : null;
                     $individualUser = UserListModel::create([
                         'userId'          => $checkUserId,
                         'name'            => $displayName,
@@ -189,6 +189,23 @@ class CommandService
                         'status'          => 'UNCHOICE',
                         'platform'        => $this->platform,
                     ]);
+                }
+                else
+                {
+                    // 針對已存在的發言個人，同樣執行 7 天更新名稱的邏輯 (補足之前缺漏)
+                    $needsIndivNameUpdate = false;
+                    if (empty($individualUser->name)) {
+                        $needsIndivNameUpdate = true;
+                    } elseif ($this->platform === 'line' && (empty($individualUser->name_updated_at) || \Carbon\Carbon::parse($individualUser->name_updated_at)->diffInDays(now()) >= 7)) {
+                        $needsIndivNameUpdate = true;
+                    }
+
+                    if ($needsIndivNameUpdate && $this->platform === 'line' && method_exists($this->messageService, 'getProfile')) {
+                        $displayName = $this->messageService->getProfile($checkUserId, $channel);
+                        if ($displayName) {
+                            $individualUser->update(['name' => $displayName, 'name_updated_at' => now()]);
+                        }
+                    }
                 }
                 $internalUserId = $individualUser->id;
             }
