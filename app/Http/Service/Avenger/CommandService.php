@@ -194,15 +194,20 @@ class CommandService
                 {
                     // 針對已存在的發言個人，同樣執行 7 天更新名稱的邏輯 (補足之前缺漏)
                     $needsIndivNameUpdate = false;
-                    if (empty($individualUser->name)) {
+                    if (empty($individualUser->name))
+                    {
                         $needsIndivNameUpdate = true;
-                    } elseif ($this->platform === 'line' && (empty($individualUser->name_updated_at) || \Carbon\Carbon::parse($individualUser->name_updated_at)->diffInDays(now()) >= 7)) {
+                    }
+                    elseif ($this->platform === 'line' && (empty($individualUser->name_updated_at) || \Carbon\Carbon::parse($individualUser->name_updated_at)->diffInDays(now()) >= 7))
+                    {
                         $needsIndivNameUpdate = true;
                     }
 
-                    if ($needsIndivNameUpdate && $this->platform === 'line' && method_exists($this->messageService, 'getProfile')) {
+                    if ($needsIndivNameUpdate && $this->platform === 'line' && method_exists($this->messageService, 'getProfile'))
+                    {
                         $displayName = $this->messageService->getProfile($checkUserId, $channel);
-                        if ($displayName) {
+                        if ($displayName)
+                        {
                             $individualUser->update(['name' => $displayName, 'name_updated_at' => now()]);
                         }
                     }
@@ -302,13 +307,14 @@ class CommandService
                     $query->whereBetween('created_at', [$start, $end]);
                 }
 
-                $leaders = $query->selectRaw('user_id, count(*) as total')
+                $leaders = $query->selectRaw('user_id, count(*) as total, MIN(created_at) as first_time')
                     ->groupBy('user_id')
                     ->orderByDesc('total')
+                    ->orderBy('first_time', 'asc')
                     ->limit(5)
                     ->with('user')
                     ->get();
-                $this->messageService->replyTypoLeaderboardFlexMsg($lineEventsRequestData, $leaders, $this->quickReply_1, $timeLabel);
+                $this->messageService->replyTypoLeaderboardFlexMsg($lineEventsRequestData, $leaders, $timeLabel);
                 break;
             case '我的錯字':
                 list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
@@ -319,9 +325,10 @@ class CommandService
                     $query->whereBetween('created_at', [$start, $end]);
                 }
 
-                $myTypos = $query->selectRaw('typo_id, count(*) as total')
+                $myTypos = $query->selectRaw('typo_id, count(*) as total, MIN(created_at) as first_time')
                     ->groupBy('typo_id')
                     ->orderByDesc('total')
+                    ->orderBy('first_time', 'asc')
                     ->limit(5)
                     ->with('typo')
                     ->get();
@@ -331,7 +338,6 @@ class CommandService
                     $lineEventsRequestData,
                     $userName,
                     $myTypos,
-                    $this->quickReply_1,
                     $timeLabel
                 );
                 break;
@@ -344,14 +350,15 @@ class CommandService
                     $query->whereBetween('created_at', [$start, $end]);
                 }
 
-                $topTypos = $query->selectRaw('typo_id, count(*) as total')
+                $topTypos = $query->selectRaw('typo_id, count(*) as total, MIN(created_at) as first_time')
                     ->groupBy('typo_id')
                     ->orderByDesc('total')
+                    ->orderBy('first_time', 'asc')
                     ->limit(5)
                     ->with('typo')
                     ->get();
 
-                $this->messageService->replyTopTyposFlexMsg($lineEventsRequestData, $topTypos, $this->quickReply_1, $timeLabel);
+                $this->messageService->replyTopTyposFlexMsg($lineEventsRequestData, $topTypos, $timeLabel);
                 break;
             case '抽':
                 $data = HeroImageModel::query();

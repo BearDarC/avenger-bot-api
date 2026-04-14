@@ -38,11 +38,15 @@ class MessageService
             {
                 // 取得個人名稱
                 $endpoint = 'https://api.line.me/v2/bot/profile/' . $id;
-                
-                if ($sourceId) {
-                    if (str_starts_with($sourceId, 'C')) {
+
+                if ($sourceId)
+                {
+                    if (str_starts_with($sourceId, 'C'))
+                    {
                         $endpoint = 'https://api.line.me/v2/bot/group/' . $sourceId . '/member/' . $id;
-                    } elseif (str_starts_with($sourceId, 'R')) {
+                    }
+                    elseif (str_starts_with($sourceId, 'R'))
+                    {
                         $endpoint = 'https://api.line.me/v2/bot/room/' . $sourceId . '/member/' . $id;
                     }
                 }
@@ -1057,7 +1061,7 @@ class MessageService
      * 回覆錯字排行榜 Flex Message
      * @throws GuzzleException
      */
-    public function replyTypoLeaderboardFlexMsg($msg, $leaders, $quickReply, string $timeLabel = '本週'): void
+    public function replyTypoLeaderboardFlexMsg($msg, $leaders, string $timeLabel = '本週'): void
     {
         $themeColor = '#FF9800'; // 橘色主題
         $rows       = [];
@@ -1121,8 +1125,6 @@ class MessageService
             'contents' => $flexContent,
         ];
 
-        if (!empty($quickReply)) $message['quickReply'] = $this->quickReply($quickReply);
-
         $this->client->request('POST', ($this->address . '/reply'), [
             'headers' => $this->headers,
             'body'    => json_encode(['replyToken' => $msg->getReplyToken(), 'messages' => [$message]])
@@ -1133,7 +1135,7 @@ class MessageService
      * 回覆個人錯字統計 Flex Message
      * @throws GuzzleException
      */
-    public function replyPersonalTypoFlexMsg($msg, $userName, $typos, $quickReply, string $timeLabel = '本週'): void
+    public function replyPersonalTypoFlexMsg($msg, $userName, $typos, string $timeLabel = '本週'): void
     {
         $themeColor = '#009688'; // 藍綠色主題
         $rows       = [];
@@ -1195,8 +1197,6 @@ class MessageService
             'contents' => $flexContent,
         ];
 
-        if (!empty($quickReply)) $message['quickReply'] = $this->quickReply($quickReply);
-
         $this->client->request('POST', ($this->address . '/reply'), [
             'headers' => $this->headers,
             'body'    => json_encode(['replyToken' => $msg->getReplyToken(), 'messages' => [$message]])
@@ -1207,7 +1207,7 @@ class MessageService
      * 回覆熱門易錯字排行榜 Flex Message
      * @throws GuzzleException
      */
-    public function replyTopTyposFlexMsg($msg, $typos, $quickReply, string $timeLabel = '本週'): void
+    public function replyTopTyposFlexMsg($msg, $typos, string $timeLabel = '本週'): void
     {
         $themeColor = '#9C27B0'; // 紫色主題 (與其他排行榜區分)
         $rows       = [];
@@ -1271,8 +1271,6 @@ class MessageService
             'altText'  => '熱門易錯字排行',
             'contents' => $flexContent,
         ];
-
-        if (!empty($quickReply)) $message['quickReply'] = $this->quickReply($quickReply);
 
         $this->client->request('POST', ($this->address . '/reply'), [
             'headers' => $this->headers,
