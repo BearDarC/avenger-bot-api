@@ -27,6 +27,7 @@ class CommandService
             //'🏆 錯字排行榜'          => '錯字排行',
             //'👤 我的錯字統計'        => '我的錯字',
             //'🔥 熱門易錯字'          => '熱門錯字',
+            //'🔍 查別人錯字(需標記)'   => '查錯字',
         ],
         '打王' => [
             '⚠ 召喚 Boss' => '打王',
@@ -344,6 +345,57 @@ class CommandService
                     $myTypos,
                     $timeLabel
                 );
+                break;
+            case '他的錯字':
+            case '查錯字':
+                $mentionees = $lineEventsRequestData->getMessage()['mention']['mentionees'] ?? [];
+                if (empty($mentionees))
+                {
+                    $this->sendToastFlexMsg($lineEventsRequestData, '請 @標記 你想查詢的人！', [], '#E53935', false, '查詢失敗');
+                    break;
+                }
+
+                $targetLineId = $mentionees[0]['userId'] ?? null;
+                if (!$targetLineId)
+                {
+                    $this->sendToastFlexMsg($lineEventsRequestData, '無法解析標記對象！請確認標記是否正確。', [], '#E53935', false, '解析失敗');
+                    break;
+                }
+
+                $targetUser = UserListModel::findByLineId($targetLineId);
+                if (!$targetUser)
+                {
+                    $this->sendToastFlexMsg($lineEventsRequestData, '資料庫中找不到這個人的紀錄哦！', [], '#E53935', false, '查無此人');
+                    break;
+                }
+
+                // 從訊息陣列中尋找是否有輸入「時間關鍵字」
+                $timeKeyword  = null;
+                $timeKeywords = ['全部', '所有', '上週', '上一週', '本月', '這個月', '一個月', '上月', '上個月', '今年', '去年', '本週', '這週', '一週'];
+                foreach ($messageArrry as $word)
+                {
+                    if (in_array($word, $timeKeywords))
+                    {
+                        $timeKeyword = $word;
+                        break;
+                    }
+                }
+
+                list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($timeKeyword);
+
+                $query = TypoLogModel::where('user_id', $targetUser->id);
+                if ($start && $end) $query->whereBetween('created_at', [$start, $end]);
+
+                $hisTypos = $query->selectRaw('typo_id, count(*) as total, MIN(created_at) as first_time')
+                    ->groupBy('typo_id')
+                    ->orderByDesc('total')
+                    ->orderBy('first_time', 'asc')
+                    ->limit(5)
+                    ->with('typo')
+                    ->get();
+
+                $userName = $targetUser->name ?? '這名玩家';
+                $this->messageService->replyPersonalTypoFlexMsg($lineEventsRequestData, $userName, $hisTypos, $timeLabel);
                 break;
             case '熱門錯字':
                 list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
