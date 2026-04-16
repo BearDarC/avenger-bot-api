@@ -13,6 +13,7 @@ use App\Models\Avenger\UserSelectHeroModel;
 use App\Models\Avenger\HeroImageModel;
 use App\Models\Avenger\UserBossAbilityModel;
 use GuzzleHttp\Exception\GuzzleException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -159,13 +160,18 @@ class CommandService
 
         if ($command == '錯字')
         {
-            $typo        = explode('->', $content);
-            $wrongText   = $typo[0];
-            $correctText = $typo[1];
-            $this->addTypoList($wrongText, $correctText);
+            // 移除開頭的「錯字」指令，保留後面的完整字串，避免空白導致切割失敗 (例如:「錯字 覺的 -> 覺得」)
+            $typoString  = trim(mb_substr($userMessage, 2));
+            $typo        = explode('->', $typoString);
+            $wrongText   = trim($typo[0] ?? '');
+            $correctText = trim($typo[1] ?? '');
 
-            // 新增錯字完成後，給予一張成功的綠色小卡片提示
-            $this->sendToastFlexMsg($lineEventsRequestData, "錯字已加入錯字庫！", [], '#00B900', false, '錯字錯字！');
+            // 加入防呆保護，避免陣列不存在導致機器人崩潰
+            if (!empty($wrongText) && !empty($correctText))
+            {
+                $this->addTypoList($wrongText, $correctText);
+                $this->sendToastFlexMsg($lineEventsRequestData, "錯字「{$wrongText}」已加入錯字庫！", [], '#00B900', false, '新增成功');
+            }
             return;
         }
 
@@ -645,8 +651,11 @@ class CommandService
 
     public function commandCheckTextTypo($userMessage, $userId = null): array
     {
-        // 改為撈出完整的 Model，以取得 typo_id
-        $typos       = TypoListModel::all();
+        // 導入快取機制：將錯字清單暫存 60 分鐘，大幅降低 DB 查詢負擔
+        $typos = Cache::remember('typo_list_cache', 3600, function () {
+            return TypoListModel::all();
+        });
+
         $corrections = [];
         foreach ($typos as $typo)
         {
@@ -686,6 +695,8 @@ class CommandService
         if (!$check)
         {
             TypoListModel::addTypo($wrongText, $correctText);
+            // 新增錯字成功後清除快取，讓下次有人講話時能抓到最新的錯字清單
+            Cache::forget('typo_list_cache');
         }
     }
 
