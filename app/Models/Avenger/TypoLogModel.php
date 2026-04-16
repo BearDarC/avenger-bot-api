@@ -16,6 +16,7 @@ class TypoLogModel extends Model
         'user_id',
         'typo_id',
         'wrong_text',
+        'channel_id',
     ];
 
     public function user()

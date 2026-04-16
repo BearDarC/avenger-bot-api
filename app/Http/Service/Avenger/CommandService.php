@@ -210,124 +210,7 @@ class CommandService
             case '他的錯字':
             case '查錯字':
             case '熱門錯字':
-                $this->handleTypoReportCommands($command, $content, $lineEventsRequestData, $user_id, $checkUserId);
-                break;
-            case '錯字排行':
-                list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
-
-                $query = TypoLogModel::query();
-                if ($start && $end)
-                {
-                    $query->whereBetween('created_at', [$start, $end]);
-                }
-
-                $leaders = $query->selectRaw('user_id, count(*) as total, MIN(created_at) as first_time')
-                    ->groupBy('user_id')
-                    ->orderByDesc('total')
-                    ->orderBy('first_time', 'asc')
-                    ->limit(5)
-                    ->with('user')
-                    ->get();
-                $this->messageService->replyTypoLeaderboardFlexMsg($lineEventsRequestData, $leaders, $timeLabel);
-                break;
-            case '我的錯字':
-                list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
-
-                // 取得發話者「個人」的內部 ID，而不是「群組」的 ID
-                $individualUser = $checkUserId ? UserListModel::findByLineId($checkUserId) : null;
-                $targetUserId   = $individualUser ? $individualUser->id : $user_id;
-
-                $query = TypoLogModel::where('user_id', $targetUserId);
-                if ($start && $end)
-                {
-                    $query->whereBetween('created_at', [$start, $end]);
-                }
-
-                $myTypos = $query->selectRaw('typo_id, count(*) as total, MIN(created_at) as first_time')
-                    ->groupBy('typo_id')
-                    ->orderByDesc('total')
-                    ->orderBy('first_time', 'asc')
-                    ->limit(5)
-                    ->with('typo')
-                    ->get();
-
-                $userName = $individualUser->name ?? $user->name ?? '你';
-                $this->messageService->replyPersonalTypoFlexMsg(
-                    $lineEventsRequestData,
-                    $userName,
-                    $myTypos,
-                    $timeLabel
-                );
-                break;
-            case '他的錯字':
-            case '查錯字':
-                $mentionees = $lineEventsRequestData->getMessage()['mention']['mentionees'] ?? [];
-                if (empty($mentionees))
-                {
-                    $this->sendToastFlexMsg($lineEventsRequestData, '請 @標記 你想查詢的人！', [], '#E53935', false, '查詢失敗');
-                    break;
-                }
-
-                $targetLineId = $mentionees[0]['userId'] ?? null;
-                if (!$targetLineId)
-                {
-                    $this->sendToastFlexMsg($lineEventsRequestData, '無法解析標記對象！請確認標記是否正確。', [], '#E53935', false, '解析失敗');
-                    break;
-                }
-
-                $targetUser = UserListModel::findByLineId($targetLineId);
-                if (!$targetUser)
-                {
-                    $this->sendToastFlexMsg($lineEventsRequestData, '資料庫中找不到這個人的紀錄哦！', [], '#E53935', false, '查無此人');
-                    break;
-                }
-
-                // 從訊息陣列中尋找是否有輸入「時間關鍵字」
-                $timeKeyword  = null;
-                $timeKeywords = ['全部', '所有', '上週', '上一週', '本月', '這個月', '一個月', '上月', '上個月', '今年', '去年', '本週', '這週', '一週'];
-                foreach ($messageArrry as $word)
-                {
-                    if (in_array($word, $timeKeywords))
-                    {
-                        $timeKeyword = $word;
-                        break;
-                    }
-                }
-
-                list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($timeKeyword);
-
-                $query = TypoLogModel::where('user_id', $targetUser->id);
-                if ($start && $end) $query->whereBetween('created_at', [$start, $end]);
-
-                $hisTypos = $query->selectRaw('typo_id, count(*) as total, MIN(created_at) as first_time')
-                    ->groupBy('typo_id')
-                    ->orderByDesc('total')
-                    ->orderBy('first_time', 'asc')
-                    ->limit(5)
-                    ->with('typo')
-                    ->get();
-
-                $userName = $targetUser->name ?? '這名玩家';
-                $this->messageService->replyPersonalTypoFlexMsg($lineEventsRequestData, $userName, $hisTypos, $timeLabel);
-                break;
-            case '熱門錯字':
-                list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
-
-                $query = TypoLogModel::query();
-                if ($start && $end)
-                {
-                    $query->whereBetween('created_at', [$start, $end]);
-                }
-
-                $topTypos = $query->selectRaw('typo_id, count(*) as total, MIN(created_at) as first_time')
-                    ->groupBy('typo_id')
-                    ->orderByDesc('total')
-                    ->orderBy('first_time', 'asc')
-                    ->limit(5)
-                    ->with('typo')
-                    ->get();
-
-                $this->messageService->replyTopTyposFlexMsg($lineEventsRequestData, $topTypos, $timeLabel);
+                $this->handleTypoReportCommands($command, $content, $lineEventsRequestData, $user_id, $checkUserId, $channel);
                 break;
             case '抽':
                 $data = HeroImageModel::query();
@@ -605,7 +488,7 @@ class CommandService
         $individualUser = $this->findOrCreateUser($checkUserId, $channel);
         $internalUserId = $individualUser->id;
 
-        $typoResult = $this->commandCheckTextTypo($userMessage, $internalUserId);
+        $typoResult = $this->commandCheckTextTypo($userMessage, $internalUserId, $channel);
         if (!empty($typoResult))
         {
             // 發現錯字！使用複合式回覆
@@ -625,18 +508,25 @@ class CommandService
      * 處理所有錯字統計報告相關的指令
      * @throws GuzzleException
      */
-    private function handleTypoReportCommands(string $command, string $content, $lineEventsRequestData, ?int $user_id, ?string $checkUserId): void
+    private function handleTypoReportCommands(string $command, string $content, $lineEventsRequestData, ?int $user_id, ?string $checkUserId, string $channel): void
     {
         switch ($command)
         {
             case '錯字排行':
+                // 防呆：錯字排行指令只應在群組內使用
+                if (!Str::startsWith($channel, 'C'))
+                {
+                    $this->sendToastFlexMsg($lineEventsRequestData, '「錯字排行」指令只能在群組中使用哦！', [], '#E53935', false, '指令錯誤');
+                    break;
+                }
                 list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
-                $query = TypoLogModel::query();
+                $query = TypoLogModel::where('channel_id', $channel);
                 if ($start && $end) $query->whereBetween('created_at', [$start, $end]);
                 $leaders = $query->selectRaw('user_id, count(*) as total, MIN(created_at) as first_time')
                     ->groupBy('user_id')->orderByDesc('total')->orderBy('first_time', 'asc')->limit(5)->with('user')->get();
                 $this->messageService->replyTypoLeaderboardFlexMsg($lineEventsRequestData, $leaders, $timeLabel);
                 break;
+
             case '我的錯字':
                 list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
                 $individualUser = $checkUserId ? UserListModel::findByLineId($checkUserId) : null;
@@ -648,11 +538,81 @@ class CommandService
                 $userName = $individualUser->name ?? UserListModel::find($user_id)?->name ?? '你';
                 $this->messageService->replyPersonalTypoFlexMsg($lineEventsRequestData, $userName, $myTypos, $timeLabel);
                 break;
-            // ... '他的錯字' and '熱門錯字' logic would go here ...
+
+            case '他的錯字':
+            case '查錯字':
+                $mentionees = $lineEventsRequestData->getMessage()['mention']['mentionees'] ?? [];
+                if (empty($mentionees))
+                {
+                    $this->sendToastFlexMsg($lineEventsRequestData, '請 @標記 你想查詢的人！', [], '#E53935', false, '查詢失敗');
+                    break;
+                }
+
+                $targetLineId = $mentionees[0]['userId'] ?? null;
+                if (!$targetLineId)
+                {
+                    $this->sendToastFlexMsg($lineEventsRequestData, '無法解析標記對象！請確認標記是否正確。', [], '#E53935', false, '解析失敗');
+                    break;
+                }
+
+                $targetUser = UserListModel::findByLineId($targetLineId);
+                if (!$targetUser)
+                {
+                    $this->sendToastFlexMsg($lineEventsRequestData, '資料庫中找不到這個人的紀錄哦！', [], '#E53935', false, '查無此人');
+                    break;
+                }
+
+                // 從訊息陣列中尋找是否有輸入「時間關鍵字」
+                $timeKeyword  = null;
+                $timeKeywords = ['全部', '所有', '上週', '上一週', '本月', '這個月', '一個月', '上月', '上個月', '今年', '去年', '本週', '這週', '一週'];
+                // 把 @user 這種 mention tag 濾掉，避免影響時間關鍵字判斷
+                $filteredMessageArray = array_filter(explode(' ', $lineEventsRequestData->getMessage()['text']), function ($word) {
+                    return !str_starts_with($word, '@');
+                });
+                foreach ($filteredMessageArray as $word)
+                {
+                    if (in_array($word, $timeKeywords))
+                    {
+                        $timeKeyword = $word;
+                        break;
+                    }
+                }
+
+                list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($timeKeyword);
+
+                $query = TypoLogModel::where('user_id', $targetUser->id);
+                if ($start && $end) $query->whereBetween('created_at', [$start, $end]);
+
+                $hisTypos = $query->selectRaw('typo_id, count(*) as total, MIN(created_at) as first_time')
+                    ->groupBy('typo_id')
+                    ->orderByDesc('total')
+                    ->orderBy('first_time', 'asc')
+                    ->limit(5)
+                    ->with('typo')
+                    ->get();
+
+                $userName = $targetUser->name ?? '這名玩家';
+                $this->messageService->replyPersonalTypoFlexMsg($lineEventsRequestData, $userName, $hisTypos, $timeLabel);
+                break;
+
+            case '熱門錯字':
+                // 防呆：熱門錯字指令只應在群組內使用
+                if (!Str::startsWith($channel, 'C'))
+                {
+                    $this->sendToastFlexMsg($lineEventsRequestData, '「熱門錯字」指令只能在群組中使用哦！', [], '#E53935', false, '指令錯誤');
+                    break;
+                }
+                list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
+                $query = TypoLogModel::where('channel_id', $channel);
+                if ($start && $end) $query->whereBetween('created_at', [$start, $end]);
+                $topTypos = $query->selectRaw('typo_id, count(*) as total, MIN(created_at) as first_time')
+                    ->groupBy('typo_id')->orderByDesc('total')->orderBy('first_time', 'asc')->limit(5)->with('typo')->get();
+                $this->messageService->replyTopTyposFlexMsg($lineEventsRequestData, $topTypos, $timeLabel);
+                break;
         }
     }
 
-    public function commandCheckTextTypo($userMessage, $userId = null): array
+    public function commandCheckTextTypo($userMessage, $userId = null, ?string $channel = null): array
     {
         // 導入快取機制：將錯字清單暫存 60 分鐘，大幅降低 DB 查詢負擔
         $typos = Cache::remember('typo_list_cache', 3600, function () {
@@ -672,8 +632,8 @@ class CommandService
                     TypoLogModel::create([
                         'user_id'    => $userId,
                         'typo_id'    => $typo->id,
-                        //'wrong_text' => $typo->wrong,
                         'wrong_text' => mb_substr($userMessage, 0, 255),
+                        'channel_id' => $channel,
                     ]);
                 }
             }
