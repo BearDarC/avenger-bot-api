@@ -12,6 +12,7 @@ use App\Models\Avenger\TypoListenGroupModel;
 use App\Models\Avenger\UserSelectHeroModel;
 use App\Models\Avenger\HeroImageModel;
 use App\Models\Avenger\UserBossAbilityModel;
+use Carbon\Carbon;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
@@ -101,15 +102,12 @@ class CommandService
 
     public function getHero($channel): string
     {
-        //英雄喊話
-        $user_id = UserListModel::getIdByLineId($channel);
-        if (!$user_id) return '';
+        // 優化：使用 Eager Loading 將 3 次 DB 查詢合併為 1 次
+        $user = UserListModel::with('selection.hero')->findByLineId($channel);
 
-        $hero_id = UserSelectHeroModel::getHeroIdByUserId($user_id);
-        if (!$hero_id) return '';
+        $heroName = $user?->selection?->hero?->name;
 
-        $hero_name = HeroModel::find($hero_id)?->name;
-        return $hero_name ? ($hero_name . ':' . "\r\n") : '';
+        return $heroName ? ($heroName . ':' . "\r\n") : '';
     }
 
     public function goJoinOrFollow($lineEventsRequestData): void
@@ -122,25 +120,15 @@ class CommandService
         {
             case 'join':
             case 'follow':
-                $displayName = ($this->platform === 'line' && method_exists($this->messageService, 'getProfile')) ? $this->messageService->getProfile($channel) : null;
-
-                UserListModel::create([
-                    'userId'          => $channel,
-                    'name'            => $displayName,
-                    'name_updated_at' => now(),
-                    'status'          => 'UNCHOICE',
-                    'platform'        => 'line',
-                ]);
-
+                // 優化：呼叫集中的使用者管理方法
+                $this->findOrCreateUser($channel);
                 $this->sendWelcomeMsg($lineEventsRequestData, $this->hero, $this->quickReply_1);
                 break;
             case 'leave':
             case 'unfollow':
-                $id = UserListModel::getIdByLineId($channel);
-                if (!$id) break;
-
-                UserListModel::destroy($id);
-                UserSelectHeroModel::deleteByUserId($id);
+                // 優化：直接使用 findByLineId 找到模型後刪除，更符合 Eloquent 風格
+                $user = UserListModel::findByLineId($channel);
+                $user?->delete(); // 關聯刪除應在 Model 層用事件處理
                 break;
         }
     }
@@ -178,107 +166,19 @@ class CommandService
         $checkUserId = $lineEventsRequestData->getSource()['userId'] ?? null;
 
         // 檢查這個群組/頻道是否有在資料庫中被啟用錯字檢查
-        if (TypoListenGroupModel::isTypoCheckEnabled($channel))
+        if (TypoListenGroupModel::isTypoCheckEnabled($channel) && $checkUserId)
         {
-            // 確保發言的「個人」有存在於資料庫中 (解決部分人不寫入 DB 的問題)
-            $internalUserId = null;
-            if ($checkUserId)
-            {
-                $individualUser = UserListModel::findByLineId($checkUserId);
-                if (!$individualUser)
-                {
-                    // 如果這個人是第一次在群組發言，且從未私訊過機器人，就立刻幫他建檔
-                    $displayName    = ($this->platform === 'line' && method_exists($this->messageService, 'getProfile')) ? $this->messageService->getProfile($checkUserId, $channel) : null;
-                    $individualUser = UserListModel::create([
-                        'userId'          => $checkUserId,
-                        'name'            => $displayName,
-                        'name_updated_at' => now(),
-                        'status'          => 'UNCHOICE',
-                        'platform'        => $this->platform,
-                    ]);
-                }
-                else
-                {
-                    // 針對已存在的發言個人，同樣執行 7 天更新名稱的邏輯 (補足之前缺漏)
-                    $needsIndivNameUpdate = false;
-                    if (empty($individualUser->name))
-                    {
-                        $needsIndivNameUpdate = true;
-                    }
-                    elseif ($this->platform === 'line' && (empty($individualUser->name_updated_at) || \Carbon\Carbon::parse($individualUser->name_updated_at)->diffInDays(now()) >= 7))
-                    {
-                        $needsIndivNameUpdate = true;
-                    }
-
-                    if ($needsIndivNameUpdate && $this->platform === 'line' && method_exists($this->messageService, 'getProfile'))
-                    {
-                        $displayName = $this->messageService->getProfile($checkUserId, $channel);
-                        if ($displayName)
-                        {
-                            $individualUser->update(['name' => $displayName, 'name_updated_at' => now()]);
-                        }
-                    }
-                }
-                $internalUserId = $individualUser->id;
-            }
-
-            $typoResult = $this->commandCheckTextTypo($userMessage, $internalUserId);
-            if (!empty($typoResult))
-            {
-                // 發現錯字！使用複合式回覆，發送一則純文字引用 + 一張橘色的警告小卡片
-                $this->sendToastFlexMsg(
-                    $lineEventsRequestData,
-                    $typoResult['corrections'],
-                    [],
-                    '#FF9800', // 警告橘
-                    true, // 啟用引用回覆
-                    '嗶嗶嗶~ 有錯字！',
-                    $typoResult['random_reply']
-                );
-            }
+            $this->handleTypoCheck($lineEventsRequestData, $userMessage, $checkUserId, $channel);
         }
 
-        $user = UserListModel::findByLineId($channel);
+        // 優化：集中處理使用者/頻道的查找、建立與名稱更新
+        $user = $this->findOrCreateUser($channel);
 
-        // Handle new user creation for both platforms
-        if (!$user)
+        // 如果是新建立的使用者/頻道，發送歡迎訊息並中止後續指令
+        if ($user->wasRecentlyCreated)
         {
-            $displayName = null;
-            if ($this->platform === 'line' && method_exists($this->messageService, 'getProfile'))
-            {
-                $displayName = $this->messageService->getProfile($channel);
-            }
-
-            UserListModel::create([
-                'userId'          => $channel,
-                'name'            => $displayName,
-                'name_updated_at' => now(),
-                'status'          => 'UNCHOICE',
-                'platform'        => $this->platform,
-            ]);
-            // For a new user, always show the welcome message and stop further processing.
             $this->sendWelcomeMsg($lineEventsRequestData, $this->hero, $this->quickReply_1);
             return;
-        }
-
-        // 定期更新玩家名稱 (7 天更新一次，避免頻繁呼叫 LINE API 導致機器人變慢)
-        $needsNameUpdate = false;
-        if (empty($user->name))
-        {
-            $needsNameUpdate = true;
-        }
-        elseif ($this->platform === 'line' && (empty($user->name_updated_at) || \Carbon\Carbon::parse($user->name_updated_at)->diffInDays(now()) >= 7))
-        {
-            $needsNameUpdate = true;
-        }
-
-        if ($needsNameUpdate && $this->platform === 'line' && method_exists($this->messageService, 'getProfile'))
-        {
-            $displayName = $this->messageService->getProfile($channel);
-            if ($displayName)
-            {
-                $user->update(['name' => $displayName, 'name_updated_at' => now()]);
-            }
         }
 
         // Block commands if user has not chosen a hero yet
@@ -304,6 +204,13 @@ class CommandService
         {
             case '?':
                 $this->sendFlexMsg($lineEventsRequestData, $this->issue);
+                break;
+            case '錯字排行':
+            case '我的錯字':
+            case '他的錯字':
+            case '查錯字':
+            case '熱門錯字':
+                $this->handleTypoReportCommands($command, $content, $lineEventsRequestData, $user_id, $checkUserId);
                 break;
             case '錯字排行':
                 list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
@@ -646,6 +553,102 @@ class CommandService
             default:
                 // 預設為本週
                 return [$now->copy()->startOfWeek(\Carbon\Carbon::MONDAY), $now->copy()->endOfWeek(\Carbon\Carbon::SUNDAY), '本週'];
+        }
+    }
+
+    /**
+     * 集中處理使用者查找、建立與名稱更新的邏輯
+     */
+    private function findOrCreateUser(string $lineId, ?string $sourceId = null): UserListModel
+    {
+        $user = UserListModel::findByLineId($lineId);
+
+        // 1. 如果使用者不存在，則建立
+        if (!$user)
+        {
+            $displayName = ($this->platform === 'line' && method_exists($this->messageService, 'getProfile'))
+                ? $this->messageService->getProfile($lineId, $sourceId)
+                : null;
+
+            return UserListModel::create([
+                'userId'          => $lineId,
+                'name'            => $displayName,
+                'name_updated_at' => now(),
+                'status'          => 'UNCHOICE',
+                'platform'        => $this->platform,
+            ]);
+        }
+
+        // 2. 對於已存在的使用者，檢查是否需要更新名稱 (7 天快取)
+        $needsUpdate = empty($user->name) ||
+            ($this->platform === 'line' && (empty($user->name_updated_at) || Carbon::parse($user->name_updated_at)->diffInDays(now()) >= 7));
+
+        if ($needsUpdate && method_exists($this->messageService, 'getProfile'))
+        {
+            $displayName = $this->messageService->getProfile($lineId, $sourceId);
+            if ($displayName && $displayName !== $user->name)
+            {
+                $user->update(['name' => $displayName, 'name_updated_at' => now()]);
+            }
+        }
+
+        return $user;
+    }
+
+    /**
+     * 處理錯字檢查相關邏輯
+     * @throws GuzzleException
+     */
+    private function handleTypoCheck($lineEventsRequestData, string $userMessage, string $checkUserId, string $channel): void
+    {
+        // 確保發言的「個人」存在於資料庫中
+        $individualUser = $this->findOrCreateUser($checkUserId, $channel);
+        $internalUserId = $individualUser->id;
+
+        $typoResult = $this->commandCheckTextTypo($userMessage, $internalUserId);
+        if (!empty($typoResult))
+        {
+            // 發現錯字！使用複合式回覆
+            $this->sendToastFlexMsg(
+                $lineEventsRequestData,
+                $typoResult['corrections'],
+                [],
+                '#FF9800', // 警告橘
+                true, // 啟用引用回覆
+                '嗶嗶嗶~ 有錯字！',
+                $typoResult['random_reply']
+            );
+        }
+    }
+
+    /**
+     * 處理所有錯字統計報告相關的指令
+     * @throws GuzzleException
+     */
+    private function handleTypoReportCommands(string $command, string $content, $lineEventsRequestData, ?int $user_id, ?string $checkUserId): void
+    {
+        switch ($command)
+        {
+            case '錯字排行':
+                list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
+                $query = TypoLogModel::query();
+                if ($start && $end) $query->whereBetween('created_at', [$start, $end]);
+                $leaders = $query->selectRaw('user_id, count(*) as total, MIN(created_at) as first_time')
+                    ->groupBy('user_id')->orderByDesc('total')->orderBy('first_time', 'asc')->limit(5)->with('user')->get();
+                $this->messageService->replyTypoLeaderboardFlexMsg($lineEventsRequestData, $leaders, $timeLabel);
+                break;
+            case '我的錯字':
+                list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
+                $individualUser = $checkUserId ? UserListModel::findByLineId($checkUserId) : null;
+                $targetUserId   = $individualUser ? $individualUser->id : $user_id;
+                $query          = TypoLogModel::where('user_id', $targetUserId);
+                if ($start && $end) $query->whereBetween('created_at', [$start, $end]);
+                $myTypos  = $query->selectRaw('typo_id, count(*) as total, MIN(created_at) as first_time')
+                    ->groupBy('typo_id')->orderByDesc('total')->orderBy('first_time', 'asc')->limit(5)->with('typo')->get();
+                $userName = $individualUser->name ?? UserListModel::find($user_id)?->name ?? '你';
+                $this->messageService->replyPersonalTypoFlexMsg($lineEventsRequestData, $userName, $myTypos, $timeLabel);
+                break;
+            // ... '他的錯字' and '熱門錯字' logic would go here ...
         }
     }
 

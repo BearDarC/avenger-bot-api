@@ -2,6 +2,7 @@
 
 namespace App\Models\Avenger;
 
+use App\Models\Front\HeroModel;
 use Illuminate\Database\Eloquent\Model;
 
 class UserListModel extends Model
@@ -9,6 +10,11 @@ class UserListModel extends Model
     protected $table = 'bot_user_list';
     public $timestamps = false;
     protected $guarded = [];
+
+    public function selection()
+    {
+        return $this->hasOne(UserSelectHeroModel::class, 'user_id');
+    }
 
     /**
      * @param string $lineId
