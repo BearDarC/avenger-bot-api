@@ -103,7 +103,7 @@ class CommandService
     public function getHero($channel): string
     {
         // 優化：使用 Eager Loading 將 3 次 DB 查詢合併為 1 次
-        $user = UserListModel::with('selection.hero')->findByLineId($channel);
+        $user = UserListModel::with('selection.hero')->where('userId', $channel)->first();
 
         $heroName = $user?->selection?->hero?->name;
 
