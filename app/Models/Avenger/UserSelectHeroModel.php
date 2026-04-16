@@ -3,12 +3,21 @@
 namespace App\Models\Avenger;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Front\HeroModel;
 
 class UserSelectHeroModel extends Model
 {
     protected $table = 'bot_user_select_hero';
     public $timestamps = false;
     protected $guarded = [];
+
+    /**
+     * 關聯至英雄主表
+     */
+    public function hero()
+    {
+        return $this->belongsTo(HeroModel::class, 'hero_id', 'id');
+    }
 
     /**
      * @param int $userId
