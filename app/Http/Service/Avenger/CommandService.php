@@ -158,7 +158,7 @@ class CommandService
             if (!empty($wrongText) && !empty($correctText))
             {
                 $this->addTypoList($wrongText, $correctText);
-                $this->sendToastFlexMsg($lineEventsRequestData, "錯字「{$wrongText}」已加入錯字庫！", [], '#00B900', false, '新增成功');
+                $this->sendToastFlexMsg($lineEventsRequestData, "已加入錯字庫！", [], '#00B900', false, '錯字錯字！');
             }
             return;
         }
