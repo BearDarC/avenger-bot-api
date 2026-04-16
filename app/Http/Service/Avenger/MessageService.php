@@ -1189,7 +1189,7 @@ class MessageService
             ];
         }
 
-        $flexContent = $this->buildStatsBubble("{$userName}", "Personal Typo Stats ({$timeLabel})", $themeColor, $rows);
+        $flexContent = $this->buildStatsBubble("{$userName} {$timeLabel}錯字紀錄", "Personal Typo Stats ({$timeLabel})", $themeColor, $rows);
 
         $message = [
             'type'     => 'flex',

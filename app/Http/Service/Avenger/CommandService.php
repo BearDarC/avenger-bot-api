@@ -319,7 +319,11 @@ class CommandService
             case '我的錯字':
                 list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
 
-                $query = TypoLogModel::where('user_id', $user_id);
+                // 取得發話者「個人」的內部 ID，而不是「群組」的 ID
+                $individualUser = $checkUserId ? UserListModel::findByLineId($checkUserId) : null;
+                $targetUserId   = $individualUser ? $individualUser->id : $user_id;
+
+                $query = TypoLogModel::where('user_id', $targetUserId);
                 if ($start && $end)
                 {
                     $query->whereBetween('created_at', [$start, $end]);
@@ -333,7 +337,7 @@ class CommandService
                     ->with('typo')
                     ->get();
 
-                $userName = $user->name ?? '你';
+                $userName = $individualUser->name ?? $user->name ?? '你';
                 $this->messageService->replyPersonalTypoFlexMsg(
                     $lineEventsRequestData,
                     $userName,
