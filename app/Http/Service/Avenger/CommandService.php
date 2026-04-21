@@ -9,6 +9,7 @@ use Discord\Discord;
 use App\Models\Avenger\UserListModel;
 use App\Models\Avenger\TypoLogModel;
 use App\Models\Avenger\TypoListenGroupModel;
+use App\Models\Avenger\TypoWhitelistModel;
 use App\Models\Avenger\UserSelectHeroModel;
 use App\Models\Avenger\HeroImageModel;
 use App\Models\Avenger\UserBossAbilityModel;
@@ -30,6 +31,7 @@ class CommandService
             //'👤 我的錯字統計'        => '我的錯字',
             //'🔥 熱門易錯字'          => '熱門錯字',
             //'🔍 查別人錯字(需標記)'   => '查錯字',
+            //'🛡️ 新增錯字白名單'      => '白名單',
         ],
         '打王' => [
             '⚠ 召喚 Boss' => '打王',
@@ -159,6 +161,31 @@ class CommandService
             {
                 $this->addTypoList($wrongText, $correctText);
                 $this->sendToastFlexMsg($lineEventsRequestData, "已加入錯字庫！", [], '#00B900', false, '錯字錯字！');
+            }
+            return;
+        }
+
+        if ($command == '白名單')
+        {
+            // 移除開頭的「白名單」指令，保留後面的完整字串
+            $whitelistWord = trim(mb_substr($userMessage, 3));
+
+            // 加入防呆保護
+            if (!empty($whitelistWord))
+            {
+                $isAdded = $this->addTypoWhitelist($whitelistWord);
+                if ($isAdded)
+                {
+                    $this->sendToastFlexMsg($lineEventsRequestData, "已將「{$whitelistWord}」加入白名單！\n下次檢查錯字時會自動忽略此詞彙。", [], '#00B900', false, '新增成功');
+                }
+                else
+                {
+                    $this->sendToastFlexMsg($lineEventsRequestData, "「{$whitelistWord}」已經在白名單裡面囉！", [], '#FF9800', false, '重複新增');
+                }
+            }
+            else
+            {
+                $this->sendToastFlexMsg($lineEventsRequestData, "格式錯誤！請輸入如：\n白名單 睡覺的", [], '#E53935', false, '格式錯誤');
             }
             return;
         }
@@ -462,7 +489,6 @@ class CommandService
             ]);
         }
 
-        // 2. 對於已存在的使用者，檢查是否需要更新名稱 (7 天快取)
         $needsUpdate = empty($user->name) ||
             ($this->platform === 'line' && (empty($user->name_updated_at) || Carbon::parse($user->name_updated_at)->diffInDays(now()) >= 7));
 
@@ -619,10 +645,22 @@ class CommandService
             return TypoListModel::all();
         });
 
+        // 1. 導入白名單快取機制：將合法字詞清單暫存 60 分鐘
+        $whitelist = Cache::remember('typo_whitelist_cache', 3600, function () {
+            return TypoWhitelistModel::pluck('word')->toArray();
+        });
+
+        $filteredMessage = $userMessage;
+        foreach ($whitelist as $validWord)
+        {
+            $filteredMessage = str_replace($validWord, '***', $filteredMessage);
+        }
+
         $corrections = [];
         foreach ($typos as $typo)
         {
-            if (Str::contains($userMessage, $typo->wrong))
+            // 3. 改用遮蔽後的 $filteredMessage 來檢查錯字
+            if (Str::contains($filteredMessage, $typo->wrong))
             {
                 $corrections[] = $typo->correct;
 
@@ -661,6 +699,19 @@ class CommandService
             // 新增錯字成功後清除快取，讓下次有人講話時能抓到最新的錯字清單
             Cache::forget('typo_list_cache');
         }
+    }
+
+    public function addTypoWhitelist(string $word): bool
+    {
+        $check = TypoWhitelistModel::where('word', $word)->exists();
+        if (!$check)
+        {
+            TypoWhitelistModel::create(['word' => $word]);
+            // 新增白名單成功後清除快取，下次檢查錯字時會自動重新撈取並快取
+            Cache::forget('typo_whitelist_cache');
+            return true;
+        }
+        return false;
     }
 
     /**
