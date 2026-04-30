@@ -2,8 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Entity\Avenger\LineEventsRequestEntity;
-use App\Http\Service\Avenger\WelcomeService;
+use App\Jobs\ProcessLineWebhook;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -22,18 +21,15 @@ class LineBotApiController extends BaseController
         switch ($post['destination'])
         {
             case 'Uefe30de3b397426776d7881f595de10a': // Avenger
-                if ($post['events'])
+                if (!empty($post['events']))
                 {
-                    $lineEventsRequestEntity = new LineEventsRequestEntity();
-                    $lineEventsRequestData   = $lineEventsRequestEntity->fromArray($post["events"][0]);
-
-                    $welcomeService = new WelcomeService();
-                    $welcomeService->welcome($lineEventsRequestData);
+                    // 將耗時任務丟進 Queue 佇列非同步處理，Controller 瞬間釋放
+                    ProcessLineWebhook::dispatch($post["events"][0]);
                 }
                 break;
         }
 
-        return response()->json("", 200);
+        return response()->json("OK", 200);
     }
 
     public function info(): void
