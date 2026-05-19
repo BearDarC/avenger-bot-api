@@ -67,6 +67,7 @@ LINE BOT 機器人ID: @rsj9080r
 ## 🛠️ 技術堆疊 (Tech Stack)
 - **Framework:** Laravel 9
 - **Language:** PHP 8.0+
+- **Tools:** Laravel Cache (Redis)
 - **Database:** MySQL / Eloquent ORM
 - **Integrations:** 
   - LINE Messaging API (Flex Messages, Quick Replies)
