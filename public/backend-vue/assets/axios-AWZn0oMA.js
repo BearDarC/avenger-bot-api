@@ -1,0 +1,1 @@
+import{t as e}from"./index-CWXx2leu.js";var t=e.create({baseURL:`/api`,timeout:1e4,headers:{"Content-Type":`application/json`,Accept:`application/json`}});t.interceptors.request.use(e=>{let t=localStorage.getItem(`adminToken`);return t&&(e.headers[`X-Admin-Token`]=t),e},e=>Promise.reject(e));export{t};
