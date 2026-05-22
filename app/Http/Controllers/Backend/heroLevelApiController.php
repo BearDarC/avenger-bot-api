@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Backend;
 
-use App\Models\heroLevelModel;
+use App\Models\HeroLevelModel;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller as BaseController;
 
@@ -20,7 +20,7 @@ class heroLevelApiController extends BaseController
 
     public function index(): array
     {
-        return heroLevelModel::getAll();
+        return HeroLevelModel::getAll();
     }
 
     // 接收前端傳來的一整包 Level 陣列，進行批次更新
@@ -41,7 +41,7 @@ class heroLevelApiController extends BaseController
         // 迴圈批次更新每一筆等級資料
         foreach ($validatedData['levels'] as $levelData)
         {
-            heroLevelModel::where('id', $levelData['level'])->update([
+            HeroLevelModel::where('id', $levelData['level'])->update([
                 'health'  => $levelData['hp'],
                 'exp'     => $levelData['exp'],
                 'attack'  => $levelData['atk'],
