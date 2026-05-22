@@ -44,6 +44,29 @@ Route::get('/{prefix}/UploadPhoto/{filename}', function ($prefix, $filename) use
 })->where('prefix', '.*');
 
 
+// 🌟 終極防呆：確保 Vue 的靜態檔案 (JS/CSS) 不會掉進 SPA 陷阱變成 HTML
+$serveAsset = function ($filename) {
+    $path = public_path('backend-vue/assets/' . $filename);
+    if (!file_exists($path))
+    {
+        abort(404, '找不到靜態檔案');
+    }
+    // 確保正確回傳 JS 還是 CSS，避免瀏覽器報錯
+    $mime = match (pathinfo($path, PATHINFO_EXTENSION))
+    {
+        'js' => 'application/javascript',
+        'css' => 'text/css',
+        default => 'text/plain'
+    };
+    return response()->file($path, ['Content-Type' => $mime]);
+};
+
+// 捕捉無前綴與有前綴的 JS/CSS 請求
+Route::get('/backend-vue/assets/{filename}', $serveAsset)->where('filename', '.*');
+Route::get('/{prefix}/backend-vue/assets/{filename}', function ($prefix, $filename) use ($serveAsset) {
+    return $serveAsset($filename);
+})->where('prefix', '.*')->where('filename', '.*');
+
 // ----------------------------------------------------
 // 將所有未匹配的路由全面交給 Vue SPA 處理
 Route::fallback(function () {
