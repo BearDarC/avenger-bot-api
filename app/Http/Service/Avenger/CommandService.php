@@ -2,17 +2,17 @@
 
 namespace App\Http\Service\Avenger;
 
-use App\Models\Backend\TypoListModel;
-use App\Models\Backend\TypoReplyModel;
-use App\Models\Front\HeroModel;
+use App\Models\TypoListModel;
+use App\Models\TypoReplyModel;
+use App\Models\HeroListModel;
 use Discord\Discord;
-use App\Models\Avenger\UserListModel;
-use App\Models\Avenger\TypoLogModel;
-use App\Models\Avenger\TypoListenGroupModel;
-use App\Models\Avenger\TypoWhitelistModel;
-use App\Models\Avenger\UserSelectHeroModel;
-use App\Models\Avenger\HeroImageModel;
-use App\Models\Avenger\UserBossAbilityModel;
+use App\Models\UserListModel;
+use App\Models\TypoLogModel;
+use App\Models\TypoListenGroupModel;
+use App\Models\TypoWhitelistModel;
+use App\Models\UserSelectHeroModel;
+use App\Models\HeroImageModel;
+use App\Models\UserBossAbilityModel;
 use Carbon\Carbon;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Support\Facades\Cache;
@@ -79,7 +79,7 @@ class CommandService
         }
 
         //英雄列表
-        $tmp = HeroModel::all();
+        $tmp = HeroListModel::all();
         foreach ($tmp as $v)
         {
             $this->hero[] = $v->id . '. ' . $v->name;
@@ -266,7 +266,7 @@ class CommandService
                     break;
                 }
                 $img       = HeroImageModel::find($image_id);
-                $name      = HeroModel::find($img->hero_id)?->name;
+                $name      = HeroListModel::find($img->hero_id)?->name;
                 $toastText = (!str_contains($text, $name)) ? '他是誰... 我忘了~' : '我絕對不會忘記...自己的~';
                 HeroImageModel::destroy($image_id);
                 Storage::delete($img->image . '.jpg');
@@ -284,9 +284,9 @@ class CommandService
                 }
                 else
                 {
-                    $tmp       = HeroModel::getHeroByName($content);
+                    $tmp       = HeroListModel::getHeroByName($content);
                     $toastText = ($content . ($tmp ? '已在清單中~' : '已新增清單~'));
-                    if (!$tmp) HeroModel::create(['name' => $content]);
+                    if (!$tmp) HeroListModel::create(['name' => $content]);
                 }
                 $this->sendToastFlexMsg($lineEventsRequestData, $toastText, $this->quickReply_1, $themeColor, false, '新增英雄');
                 break;
@@ -299,7 +299,7 @@ class CommandService
                 }
                 else
                 {
-                    $name = HeroModel::find($content)?->name;
+                    $name = HeroListModel::find($content)?->name;
                     if (!$name)
                     {
                         $toastText  = '請輸入正確編號~';
@@ -332,7 +332,7 @@ class CommandService
                 }
                 else
                 {
-                    $name = HeroModel::find($content)?->name;
+                    $name = HeroListModel::find($content)?->name;
                     if (!$name)
                     {
                         $text .= '請輸入正確編號~';

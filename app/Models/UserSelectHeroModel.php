@@ -1,9 +1,8 @@
 <?php
 
-namespace App\Models\Avenger;
+namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use App\Models\Front\HeroModel;
 
 class UserSelectHeroModel extends Model
 {
@@ -16,7 +15,7 @@ class UserSelectHeroModel extends Model
      */
     public function hero()
     {
-        return $this->belongsTo(HeroModel::class, 'hero_id', 'id');
+        return $this->belongsTo(HeroListModel::class, 'hero_id', 'id');
     }
 
     /**

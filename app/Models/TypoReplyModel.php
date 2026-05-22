@@ -1,12 +1,12 @@
 <?php
 
-namespace App\Models\Avenger;
+namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
-class BossLevelModel extends Model
+class TypoReplyModel extends Model
 {
-    protected $table = 'bot_boss_level';
+    protected $table = 'typo_reply';
     public $timestamps = false;
     protected $guarded = [];
 }

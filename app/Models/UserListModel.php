@@ -1,8 +1,7 @@
 <?php
 
-namespace App\Models\Avenger;
+namespace App\Models;
 
-use App\Models\Front\HeroModel;
 use Illuminate\Database\Eloquent\Model;
 
 class UserListModel extends Model

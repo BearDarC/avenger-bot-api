@@ -1,12 +1,12 @@
 <?php
 
-namespace App\Models\Avenger;
+namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
-class BossListModel extends Model
+class TypoWhitelistModel extends Model
 {
-    protected $table = 'bot_boss_list';
+    protected $table = 'typo_whitelist';
     public $timestamps = false;
     protected $guarded = [];
 }

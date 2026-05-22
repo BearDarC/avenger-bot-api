@@ -1,12 +1,11 @@
 <?php
 
-namespace App\Models\Front;
+namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use App\Models\Avenger\HeroImageModel;
 
-class HeroModel extends Model
+class HeroListModel extends Model
 {
     use HasFactory;
 

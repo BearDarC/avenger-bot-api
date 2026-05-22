@@ -2,12 +2,12 @@
 
 namespace App\Http\Service\Avenger;
 
-use App\Models\Avenger\UserBossAbilityModel;
-use App\Models\Avenger\BossListModel;
-use App\Models\Avenger\HeroLevelModel;
-use App\Models\Avenger\BossLevelModel;
-use App\Models\Avenger\UserListModel;
-use App\Models\Avenger\UserSelectHeroModel;
+use App\Models\UserBossAbilityModel;
+use App\Models\BossListModel;
+use App\Models\BossLevelModel;
+use App\Models\HeroLevelModel;
+use App\Models\UserListModel;
+use App\Models\UserSelectHeroModel;
 
 class BattleService
 {
