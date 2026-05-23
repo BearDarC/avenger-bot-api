@@ -29,22 +29,19 @@ class HeroApiController extends BaseController
         $heroIds = $heroes->pluck('id');
 
         // 為了避免 N+1 查詢效能問題，一次把所有英雄的圖片撈出來並依 hero_id 分組
-        $imagesByHero = HeroImageModel::whereIn('hero_id', $heroIds)->get()->groupBy('hero_id');
+        $imagesByHero = HeroImageModel::whereIn('hero_id', $heroIds)->orderBy('id', 'desc')->get()->groupBy('hero_id');
 
         $result = $heroes->map(function ($hero) use ($imagesByHero) {
             $heroImages = $imagesByHero->get($hero->id);
             $mainImage  = $heroImages ? $heroImages->first() : null;
 
-            $image = '';
-            if ($mainImage && !empty($mainImage->image))
-            {
-                $image = "/{$mainImage->image}.jpg";
-            }
+            // 🌟 確保網址前後都有斜線，例如 /UploadPhoto/
+            $photoDir = '/' . trim(env('APP_PHOTO_PATH', 'UploadPhoto'), '/') . '/';
 
             return [
                 'id'        => $hero->id,
                 'name'      => $hero->name,
-                'image_url' => $image ? env('APP_PHOTO_PATH', '/UploadPhoto/') . $image : null,
+                'image_url' => ($mainImage && !empty($mainImage->image)) ? $photoDir . $mainImage->image . '.jpg' : null,
             ];
         });
 
@@ -82,20 +79,23 @@ class HeroApiController extends BaseController
         if ($hero)
         {
             // 從 Image 表中撈出該英雄的所有圖片
-            $images    = HeroImageModel::where('hero_id', $id)->get();
+            $images    = HeroImageModel::where('hero_id', $id)->orderBy('id', 'desc')->get();
             $mainImage = $images->first(); // 取第一張當作主圖
+
+            // 🌟 確保網址前後都有斜線
+            $photoDir = '/' . trim(env('APP_PHOTO_PATH', 'UploadPhoto'), '/') . '/';
 
             return response()->json([
                 'id'             => $hero->id,
                 'name'           => $hero->name,
                 // 加上 !empty 判斷
-                'image_url'      => ($mainImage && !empty($mainImage->md5)) ? env('APP_PHOTO_PATH', '/UploadPhoto/') . $mainImage->md5 . '.jpg' : null,
-                'gallery_images' => $images->map(function ($img) {
+                'image_url'      => ($mainImage && !empty($mainImage->image)) ? $photoDir . $mainImage->image . '.jpg' : null,
+                'gallery_images' => $images->map(function ($img) use ($photoDir) {
                     return [
                         'id'  => $img->id,
-                        'url' => !empty($img->md5) ? '/UploadPhoto/' . $img->md5 . '.jpg' : null,
+                        'url' => !empty($img->image) ? $photoDir . $img->image . '.jpg' : null,
                     ];
-                })
+                })->values()->toArray() // 🌟 強制轉為純陣列，避免前端 Vue 的 .length 判斷失效
             ]);
         }
 
@@ -162,7 +162,9 @@ class HeroApiController extends BaseController
             // 🌟 圖片改為新增紀錄到 Image 表
             HeroImageModel::insert([
                 'hero_id' => $id,
-                'md5'     => $md5
+                'user_id' => 0,
+                'image'   => $md5,
+                'status'  => 'ADDED',
             ]);
 
             Storage::delete('/UploadPhoto/' . $uuid . '.jpg');
@@ -182,7 +184,7 @@ class HeroApiController extends BaseController
         if ($image)
         {
             // 可選：如果你想連同實體檔案一起刪除，可以取消下方註解
-            // Storage::delete('/UploadPhoto/' . $image->md5 . '.jpg');
+            Storage::delete('/UploadPhoto/' . $image->image . '.jpg');
             $image->delete();
             return response()->json(['message' => '圖片已刪除']);
         }

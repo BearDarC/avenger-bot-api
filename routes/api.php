@@ -28,6 +28,7 @@ Route::get('/info', [LineBotApiController::class, 'info']);
 
 // 🌟 自訂路由必須放在 apiResource 的上方，避免被 {id} 變數攔截
 Route::post('/heroes/uploadImage/{id}', [HeroApiController::class, 'uploadImage']);
+Route::delete('/heroes/deleteImage/{id}', [HeroApiController::class, 'deleteImage']);
 
 Route::post('heroes/levels', [HeroLevelApiController::class, 'update']);
 // 加上 ->except(['store']) 避免預設的 store 覆蓋掉上面的自訂路由
