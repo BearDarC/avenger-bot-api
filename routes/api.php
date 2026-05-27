@@ -26,6 +26,17 @@ use App\Http\Controllers\Backend\BossApiController;
 Route::post('/line', [LineBotApiController::class, 'webhook']);
 Route::get('/info', [LineBotApiController::class, 'info']);
 
+// 驗證管理員授權碼是否正確
+Route::post('/auth/verify', function (\Illuminate\Http\Request $request) {
+    $serverToken = env('LINEBOT_ADMIN_SECRET');
+    $clientToken = $request->header('X-Admin-Token');
+    if ($clientToken !== $serverToken)
+    {
+        return response()->json(['message' => '密碼錯誤，無權限操作'], 401);
+    }
+    return response()->json(['message' => '驗證成功']);
+});
+
 // 🌟 自訂路由必須放在 apiResource 的上方，避免被 {id} 變數攔截
 Route::post('/heroes/uploadImage/{id}', [HeroApiController::class, 'uploadImage']);
 Route::delete('/heroes/deleteImage/{id}', [HeroApiController::class, 'deleteImage']);
@@ -39,3 +50,9 @@ Route::post('bosses/levels', [BossLevelApiController::class, 'update']);
 // 加上 ->except(['store']) 避免預設的 store 覆蓋掉上面的自訂路由
 Route::apiResource('bosses/levels', BossLevelApiController::class)->except(['store']);
 Route::apiResource('bosses', BossApiController::class);
+
+use App\Http\Controllers\Backend\TypoApiController;
+Route::get('typos/groups', [TypoApiController::class, 'getGroups']);
+Route::get('typos/stats', [TypoApiController::class, 'getStats']);
+Route::get('typos/user-stats', [TypoApiController::class, 'getUserStats']);
+Route::get('typos/typo-users', [TypoApiController::class, 'getTypoUsers']);

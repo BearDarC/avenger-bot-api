@@ -546,10 +546,7 @@ class CommandService
                     break;
                 }
                 list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
-                $query = TypoLogModel::where('channel_id', $channel);
-                if ($start && $end) $query->whereBetween('created_at', [$start, $end]);
-                $leaders = $query->selectRaw('user_id, count(*) as total, MIN(created_at) as first_time')
-                    ->groupBy('user_id')->orderByDesc('total')->orderBy('first_time', 'asc')->limit(5)->with('user')->get();
+                $leaders = TypoLogModel::getUserRanking($channel, null, $start, $end, 5);
                 $this->messageService->replyTypoLeaderboardFlexMsg($lineEventsRequestData, $leaders, $timeLabel);
                 break;
 
@@ -557,11 +554,8 @@ class CommandService
                 list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
                 $individualUser = $checkUserId ? UserListModel::findByLineId($checkUserId) : null;
                 $targetUserId   = $individualUser ? $individualUser->id : $user_id;
-                $query          = TypoLogModel::where('user_id', $targetUserId);
-                if ($start && $end) $query->whereBetween('created_at', [$start, $end]);
-                $myTypos  = $query->selectRaw('typo_id, count(*) as total, MIN(created_at) as first_time')
-                    ->groupBy('typo_id')->orderByDesc('total')->orderBy('first_time', 'asc')->limit(5)->with('typo')->get();
-                $userName = $individualUser->name ?? UserListModel::find($user_id)?->name ?? '你';
+                $myTypos        = TypoLogModel::getTypoRanking(null, $targetUserId, $start, $end, 5);
+                $userName       = $individualUser->name ?? UserListModel::find($user_id)?->name ?? '你';
                 $this->messageService->replyPersonalTypoFlexMsg($lineEventsRequestData, $userName, $myTypos, $timeLabel);
                 break;
 
@@ -605,18 +599,7 @@ class CommandService
                 }
 
                 list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($timeKeyword);
-
-                $query = TypoLogModel::where('user_id', $targetUser->id);
-                if ($start && $end) $query->whereBetween('created_at', [$start, $end]);
-
-                $hisTypos = $query->selectRaw('typo_id, count(*) as total, MIN(created_at) as first_time')
-                    ->groupBy('typo_id')
-                    ->orderByDesc('total')
-                    ->orderBy('first_time', 'asc')
-                    ->limit(5)
-                    ->with('typo')
-                    ->get();
-
+                $hisTypos = TypoLogModel::getTypoRanking(null, $targetUser->id, $start, $end, 5);
                 $userName = $targetUser->name ?? '這名玩家';
                 $this->messageService->replyPersonalTypoFlexMsg($lineEventsRequestData, $userName, $hisTypos, $timeLabel);
                 break;
@@ -629,10 +612,7 @@ class CommandService
                     break;
                 }
                 list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
-                $query = TypoLogModel::where('channel_id', $channel);
-                if ($start && $end) $query->whereBetween('created_at', [$start, $end]);
-                $topTypos = $query->selectRaw('typo_id, count(*) as total, MIN(created_at) as first_time')
-                    ->groupBy('typo_id')->orderByDesc('total')->orderBy('first_time', 'asc')->limit(5)->with('typo')->get();
+                $topTypos = TypoLogModel::getTypoRanking($channel, null, $start, $end, 5);
                 $this->messageService->replyTopTyposFlexMsg($lineEventsRequestData, $topTypos, $timeLabel);
                 break;
         }

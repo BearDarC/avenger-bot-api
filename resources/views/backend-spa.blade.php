@@ -5,8 +5,9 @@
     <link rel="icon" href="/Avenger/backend-vue/logo.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Avenger LINE Bot</title>
-    <script type="module" crossorigin src="/Avenger/backend-vue/assets/index-Cj5QTKIQ.js"></script>
-    <link rel="stylesheet" crossorigin href="/Avenger/backend-vue/assets/index-LXQT5RJ9.css">
+    <script type="module" crossorigin src="/Avenger/backend-vue/assets/index-qKP48Kj8.js"></script>
+    <link rel="modulepreload" crossorigin href="/Avenger/backend-vue/assets/axios-CgOeH86A.js">
+    <link rel="stylesheet" crossorigin href="/Avenger/backend-vue/assets/index-DZj3oYIh.css">
   </head>
   <body>
     <div id="app"></div>

@@ -15,4 +15,12 @@ class TypoListenGroupModel extends Model
             ->where('is_active', 1)
             ->exists();
     }
+
+    /**
+     * Get all active typo-listening groups.
+     */
+    public static function getActiveGroups()
+    {
+        return self::where('is_active', 1)->get();
+    }
 }

@@ -42,4 +42,12 @@ class UserListModel extends Model
     {
         return self::where('id', $userId)->update(['status' => $status]);
     }
+
+    /**
+     * Get names mapped by userIds/channelIds.
+     */
+    public static function getNamesByUserIds(array $userIds)
+    {
+        return self::whereIn('userId', $userIds)->pluck('name', 'userId');
+    }
 }
