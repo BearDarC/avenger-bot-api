@@ -1,0 +1,1 @@
+if('serviceWorker' in navigator) {window.addEventListener('load', () => {navigator.serviceWorker.register('/Avenger/backend-vue/sw.js', { scope: '/Avenger/backend-vue/' })})}
