@@ -1,6 +1,6 @@
 # 🛡️ AvengerBot (復仇者聯盟 RPG 機器人)
 
-這是一個基於 Laravel 框架開發的跨平台互動式文字 RPG 機器人。
+這是一個基於 Laravel 框架開發的跨平台互動式文字 RPG 機器人，並結合了 Vue 3 SPA 作為強大的後台管理系統。
 目前已完美支援 **LINE Bot**，提供流暢的指令操作與極具質感的原生 App 級互動介面 (Flex Message)。
 
 LINE BOT 機器人ID: @rsj9080r
@@ -64,6 +64,17 @@ LINE BOT 機器人ID: @rsj9080r
 
 ---
 
+## 🖥️ 後台與 API 系統 (Backend SPA & API)
+
+除了作為 LINE Bot 的核心邏輯處理外，此專案同時也提供完整的 RESTful API，供 Vue 3 前端 SPA 進行後台管理：
+
+- **SPA 整合支援**：Laravel 直接託管 Vue 編譯後的靜態檔 (`backend-vue/assets`)，提供無縫的單頁應用程式 (SPA) 管理介面。
+- **後台管理 API**：提供英雄 (Heroes)、Boss 資料的 CRUD 與等級設定 API。
+- **錯字統計系統 (Typo Tracker)**：支援完整的錯字偵測與數據分析，可統計各大群組與個別玩家的「錯字排行榜」與趨勢圖。
+- **圖片伺服 (Image Serving)**：自訂獨立的圖片路由 (`/UploadPhoto`)，安全可靠地提供英雄專屬圖片。
+
+---
+
 ## 🛠️ 技術堆疊 (Tech Stack)
 - **Framework:** Laravel 9
 - **Language:** PHP 8.0+
@@ -71,6 +82,4 @@ LINE BOT 機器人ID: @rsj9080r
 - **Database:** MySQL / Eloquent ORM
 - **Integrations:** 
   - LINE Messaging API (Flex Messages, Quick Replies)
-
----
-*✨ Designed & Built with Clean Architecture (Service Pattern).*
+- **Frontend Integration:** Vue 3 SPA (經由 Laravel Fallback Route 渲染)
