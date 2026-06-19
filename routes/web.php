@@ -69,7 +69,10 @@ Route::get('/{prefix}/backend-vue/assets/{filename}', function ($prefix, $filena
 
 Route::get('/restart-queue', function () {
     \Illuminate\Support\Facades\Artisan::call('queue:restart');
-    return 'Queue restart signal sent!';
+    \Illuminate\Support\Facades\Artisan::call('config:clear');
+    \Illuminate\Support\Facades\Artisan::call('cache:clear');
+    \Illuminate\Support\Facades\Artisan::call('route:clear');
+    return 'Queue restart signal sent and cache cleared!';
 });
 
 // 將所有未匹配的路由全面交給 Vue SPA 處理
