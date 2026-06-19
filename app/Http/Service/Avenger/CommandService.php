@@ -385,41 +385,45 @@ class CommandService
             default:
                 // 只有在該群組/頻道啟用錯字檢查，且使用者不在排除名單內時，才進行 AI 偵測
                 $isTypoCheckEnabled = TypoListenGroupModel::isTypoCheckEnabled($channel);
-                \Illuminate\Support\Facades\Log::info("Default case: channel={$channel}, checkUserId={$checkUserId}, isEnabled=" . ($isTypoCheckEnabled ? 'true' : 'false') . ", isExcluded=" . ($isExcluded ? 'true' : 'false'));
-                if ($isTypoCheckEnabled && $checkUserId && ! $isExcluded) {
+                $isAiEnabled = config('services.gemini.typo_check_enabled', true);
+                \Illuminate\Support\Facades\Log::info("Default case: channel={$channel}, checkUserId={$checkUserId}, isEnabled=" . ($isTypoCheckEnabled ? 'true' : 'false') . ", isExcluded=" . ($isExcluded ? 'true' : 'false') . ", isAiEnabled=" . ($isAiEnabled ? 'true' : 'false'));
+                if ($isAiEnabled && $isTypoCheckEnabled && $checkUserId && ! $isExcluded) {
                     // 呼叫 Gemini 進行錯字偵測與霸總回覆
                     \Illuminate\Support\Facades\Log::info("Calling Gemini checkTypo for message: '{$userMessage}'");
                     $geminiService = new GeminiService;
                     $typoResult = $geminiService->checkTypo($userMessage);
 
-                    if ($typoResult) {
-                        $wrong = $typoResult['wrong'];
-                        $correct = $typoResult['correct'];
+                    if ($typoResult && !empty($typoResult['typos'])) {
                         $reply = $typoResult['reply'];
 
-                        // 1. 寫入或查詢 typo_list
-                        $typoEntry = TypoListModel::where('wrong', $wrong)
-                            ->where('correct', $correct)
-                            ->first();
+                        foreach ($typoResult['typos'] as $typoItem) {
+                            $wrong = $typoItem['wrong'];
+                            $correct = $typoItem['correct'];
 
-                        if (! $typoEntry) {
-                            $typoEntry = TypoListModel::create([
-                                'wrong' => $wrong,
-                                'correct' => $correct,
-                                'is_ai' => true,
+                            // 1. 寫入或查詢 typo_list
+                            $typoEntry = TypoListModel::where('wrong', $wrong)
+                                ->where('correct', $correct)
+                                ->first();
+
+                            if (! $typoEntry) {
+                                $typoEntry = TypoListModel::create([
+                                    'wrong' => $wrong,
+                                    'correct' => $correct,
+                                    'is_ai' => true,
+                                ]);
+                                // 清除本機快速比對快取
+                                Cache::forget('typo_list_cache');
+                            }
+
+                            // 2. 寫入 typo_logs
+                            $individualUser = $this->findOrCreateUser($checkUserId, $channel);
+                            TypoLogModel::create([
+                                'user_id' => $individualUser->id,
+                                'typo_id' => $typoEntry->id,
+                                'wrong_text' => mb_substr($userMessage, 0, 255),
+                                'channel_id' => $channel,
                             ]);
-                            // 清除本機快速比對快取
-                            Cache::forget('typo_list_cache');
                         }
-
-                        // 2. 寫入 typo_logs
-                        $individualUser = $this->findOrCreateUser($checkUserId, $channel);
-                        TypoLogModel::create([
-                            'user_id' => $individualUser->id,
-                            'typo_id' => $typoEntry->id,
-                            'wrong_text' => mb_substr($userMessage, 0, 255),
-                            'channel_id' => $channel,
-                        ]);
 
                         // 3. 回覆使用者：使用引用回覆發送霸總的糾正話語
                         $this->sendToastFlexMsg(

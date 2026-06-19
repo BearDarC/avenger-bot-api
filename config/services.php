@@ -33,6 +33,7 @@ return [
 
     'gemini' => [
         'api_key' => env('GEMINI_API_KEY'),
+        'typo_check_enabled' => env('GEMINI_TYPO_CHECK_ENABLED', true),
     ],
 
 ];
