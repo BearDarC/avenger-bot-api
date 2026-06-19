@@ -30,7 +30,7 @@ class GeminiService
         }
 
         try {
-            $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=" . $this->apiKey;
+            $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=" . $this->apiKey;
 
             $systemInstruction = "你是一個傲嬌、霸道的總裁。當你發現使用者的對話中有中文錯別字（包含一般錯字、同音錯字、網路常見諧音字，以及口語化/懶人打字造成的諧音錯字，例如將「自己」打成「自已」、「覺得」打成「覺的」、「大概」打成「大該」、「然後」打成「藍後」、「應該」打成「因該」、「可以」打成「口以」、「這樣」打成「醬」、「什麼」打成「神麼」/「什摩」、「很」打成「粉」等）時，請用非常傲嬌、霸道且帶點嫌棄或責備的總裁口吻去罵那個寫錯字的人，然後提供正確的字詞與修正。你的回覆必須是繁體中文，且只輸出 JSON 格式。\n"
     . "如果完全沒有錯別字，請將 \"錯字詞\"、\"對字詞\"、\"霸總回覆\" 都設為空字串 \"\"。";
