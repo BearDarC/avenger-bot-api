@@ -2,18 +2,19 @@
 
 namespace App\Http\Service\Avenger;
 
-use App\Models\TypoListModel;
-use App\Models\TypoReplyModel;
-use App\Models\HeroListModel;
-use Discord\Discord;
-use App\Models\UserListModel;
-use App\Models\TypoLogModel;
-use App\Models\TypoListenGroupModel;
-use App\Models\TypoWhitelistModel;
-use App\Models\UserSelectHeroModel;
 use App\Models\HeroImageModel;
+use App\Models\HeroListModel;
+use App\Models\TypoCheckUserModel;
+use App\Models\TypoListenGroupModel;
+use App\Models\TypoListModel;
+use App\Models\TypoLogModel;
+use App\Models\TypoReplyModel;
+use App\Models\TypoWhitelistModel;
 use App\Models\UserBossAbilityModel;
+use App\Models\UserListModel;
+use App\Models\UserSelectHeroModel;
 use Carbon\Carbon;
+use Discord\Discord;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
@@ -22,38 +23,39 @@ use Illuminate\Support\Str;
 class CommandService
 {
     public array $issue = [
-        '?'    => [
+        '?' => [
             '🧾 英雄列表 (更換英雄)' => '秀角',
-            '🖼️ 新增英雄圖片'       => '加圖',
-            '🗳️ 隨機抽英雄圖'       => '抽',
-            '✨ 新增英雄名單'        => '加角',
-            //'🏆 錯字排行榜'          => '錯字排行',
-            //'👤 我的錯字統計'        => '我的錯字',
-            //'🔥 熱門易錯字'          => '熱門錯字',
-            //'🔍 查別人錯字(需標記)'   => '查錯字',
-            //'🛡️ 新增錯字白名單'      => '白名單',
+            '🖼️ 新增英雄圖片' => '加圖',
+            '🗳️ 隨機抽英雄圖' => '抽',
+            '✨ 新增英雄名單' => '加角',
+            // '🏆 錯字排行榜'          => '錯字排行',
+            // '👤 我的錯字統計'        => '我的錯字',
+            // '🔥 熱門易錯字'          => '熱門錯字',
+            // '🔍 查別人錯字(需標記)'   => '查錯字',
+            // '🛡️ 新增錯字白名單'      => '白名單',
         ],
         '打王' => [
             '⚠ 召喚 Boss' => '打王',
             'ℹ️ 戰鬥資訊' => '資訊',
-            '🔪 發動攻擊'  => '攻擊',
-            '💉 治癒生命'  => '治療',
-            '🛡 進行防禦'  => '防禦',
-            '💥 施放大招'  => '大招',
+            '🔪 發動攻擊' => '攻擊',
+            '💉 治癒生命' => '治療',
+            '🛡 進行防禦' => '防禦',
+            '💥 施放大招' => '大招',
         ],
     ];
 
     public array $quickReply_1 = [
-        '?'    => '❓',
+        '?' => '❓',
         '打王' => '⚠',
         '忘記' => '❌',
         '秀角' => '🧾',
         '加圖' => '🖼️',
-        '抽'   => '🗳',
+        '抽' => '🗳',
     ];
+
     public array $quickReply_2 = [
-        '?'    => '❓',
-        '抽'   => '🗳',
+        '?' => '❓',
+        '抽' => '🗳',
         '打王' => '⚠',
         '攻擊' => '🔪',
         '治療' => '💉',
@@ -64,34 +66,29 @@ class CommandService
     private array $hero = [];
 
     private MessageService|DiscordMessageService $messageService;
+
     private string $platform;
 
     public function __construct(string $platform = 'line', ?Discord $discord = null)
     {
         $this->platform = $platform;
-        if ($platform === 'discord')
-        {
+        if ($platform === 'discord') {
             $this->messageService = new DiscordMessageService($discord);
-        }
-        else
-        {
-            $this->messageService = new MessageService();
+        } else {
+            $this->messageService = new MessageService;
         }
 
-        //英雄列表
+        // 英雄列表
         $tmp = HeroListModel::all();
-        foreach ($tmp as $v)
-        {
-            $this->hero[] = $v->id . '. ' . $v->name;
+        foreach ($tmp as $v) {
+            $this->hero[] = $v->id.'. '.$v->name;
         }
     }
 
-
     public function getChannel($channel)
     {
-        //使用者 or 群組
-        switch ($channel['type'])
-        {
+        // 使用者 or 群組
+        switch ($channel['type']) {
             case 'user':
                 $channel = $channel['userId'];
                 break;
@@ -99,6 +96,7 @@ class CommandService
                 $channel = $channel['groupId'];
                 break;
         }
+
         return $channel;
     }
 
@@ -109,17 +107,16 @@ class CommandService
 
         $heroName = $user?->selection?->hero?->name;
 
-        return $heroName ? ($heroName . ':' . "\r\n") : '';
+        return $heroName ? ($heroName.':'."\r\n") : '';
     }
 
     public function goJoinOrFollow($lineEventsRequestData): void
     {
-        //加機器人 or 刪機器人
-        $type    = $lineEventsRequestData->getType();
+        // 加機器人 or 刪機器人
+        $type = $lineEventsRequestData->getType();
         $channel = $this->getChannel($lineEventsRequestData->getSource());
 
-        switch ($type)
-        {
+        switch ($type) {
             case 'join':
             case 'follow':
                 // 優化：呼叫集中的使用者管理方法
@@ -140,61 +137,59 @@ class CommandService
      */
     public function commandText($lineEventsRequestData): void
     {
-        $channel      = $this->getChannel($lineEventsRequestData->getSource());
-        $text         = $this->getHero($channel);
-        $userMessage  = $lineEventsRequestData->getMessage()['text'];
+        $channel = $this->getChannel($lineEventsRequestData->getSource());
+        $text = $this->getHero($channel);
+        $userMessage = $lineEventsRequestData->getMessage()['text'];
         $messageArrry = explode(' ', $userMessage);
 
         $command = $messageArrry[0] ?? '';
         $content = $messageArrry[1] ?? '';
 
-        if ($command == '錯字')
-        {
+        if ($command == '錯字') {
             // 移除開頭的「錯字」指令，保留後面的完整字串，避免空白導致切割失敗 (例如:「錯字 覺的 -> 覺得」)
-            $typoString  = trim(mb_substr($userMessage, 2));
-            $typo        = explode('->', $typoString);
-            $wrongText   = trim($typo[0] ?? '');
+            $typoString = trim(mb_substr($userMessage, 2));
+            $typo = explode('->', $typoString);
+            $wrongText = trim($typo[0] ?? '');
             $correctText = trim($typo[1] ?? '');
 
             // 加入防呆保護，避免陣列不存在導致機器人崩潰
-            if (!empty($wrongText) && !empty($correctText))
-            {
+            if (! empty($wrongText) && ! empty($correctText)) {
                 $this->addTypoList($wrongText, $correctText);
-                $this->sendToastFlexMsg($lineEventsRequestData, "已加入錯字庫！", [], '#00B900', false, '錯字錯字！');
+                $this->sendToastFlexMsg($lineEventsRequestData, '已加入錯字庫！', [], '#00B900', false, '錯字錯字！');
             }
+
             return;
         }
 
-        if ($command == '白名單')
-        {
+        if ($command == '白名單') {
             // 移除開頭的「白名單」指令，保留後面的完整字串
             $whitelistWord = trim(mb_substr($userMessage, 3));
 
             // 加入防呆保護
-            if (!empty($whitelistWord))
-            {
+            if (! empty($whitelistWord)) {
                 $isAdded = $this->addTypoWhitelist($whitelistWord);
-                if ($isAdded)
-                {
+                if ($isAdded) {
                     $this->sendToastFlexMsg($lineEventsRequestData, "已將「{$whitelistWord}」加入白名單！\n下次檢查錯字時會自動忽略此詞彙。", [], '#00B900', false, '新增成功');
-                }
-                else
-                {
+                } else {
                     $this->sendToastFlexMsg($lineEventsRequestData, "「{$whitelistWord}」已經在白名單裡面囉！", [], '#FF9800', false, '重複新增');
                 }
-            }
-            else
-            {
+            } else {
                 $this->sendToastFlexMsg($lineEventsRequestData, "格式錯誤！請輸入如：\n白名單 睡覺的", [], '#E53935', false, '格式錯誤');
             }
+
             return;
         }
 
         $checkUserId = $lineEventsRequestData->getSource()['userId'] ?? null;
 
-        // 檢查這個群組/頻道是否有在資料庫中被啟用錯字檢查
-        if (TypoListenGroupModel::isTypoCheckEnabled($channel) && $checkUserId)
-        {
+        // 檢查使用者是否在排除檢查名單內
+        $isExcluded = false;
+        if ($checkUserId) {
+            $isExcluded = in_array($checkUserId, TypoCheckUserModel::getExcludedUserIds());
+        }
+
+        // 檢查這個群組/頻道是否有在資料庫中被啟用錯字檢查，且使用者不在排除名單內
+        if (TypoListenGroupModel::isTypoCheckEnabled($channel) && $checkUserId && ! $isExcluded) {
             $this->handleTypoCheck($lineEventsRequestData, $userMessage, $checkUserId, $channel);
         }
 
@@ -202,33 +197,31 @@ class CommandService
         $user = $this->findOrCreateUser($channel);
 
         // 如果是新建立的使用者/頻道，發送歡迎訊息並中止後續指令
-        if ($user->wasRecentlyCreated)
-        {
+        if ($user->wasRecentlyCreated) {
             $this->sendWelcomeMsg($lineEventsRequestData, $this->hero, $this->quickReply_1);
+
             return;
         }
 
         // Block commands if user has not chosen a hero yet
         $allowedWhenUnchosen = ['選角', '秀角', '?', '加角'];
-        if ($user->status === 'UNCHOICE' && !in_array($command, $allowedWhenUnchosen))
-        {
+        if ($user->status === 'UNCHOICE' && ! in_array($command, $allowedWhenUnchosen)) {
             $this->sendToastFlexMsg($lineEventsRequestData, '請先從英雄列表中選擇一位英雄！', $this->quickReply_1, '#E53935', false, '請先選角');
+
             return;
         }
 
         // 只有在 user 存在，且 (狀態不是 UNCHOICE 或 指令是'選角') 的情況下才繼續
         $user_id = $user->id;
-        if (!in_array($user->status, ['UNCHOICE', 'ADDING']))
-        {
+        if (! in_array($user->status, ['UNCHOICE', 'ADDING'])) {
             // 當使用者在非 ADDING 狀態下又觸發了其他指令，清除之前可能未完成的圖片上傳狀態
             UserListModel::updateUserStatus($user_id, $user->status);
             HeroImageModel::deleteAddingImagesForUser($user_id);
         }
 
-        $battleService = new BattleService();
+        $battleService = new BattleService;
 
-        switch ($command)
-        {
+        switch ($command) {
             case '?':
                 $this->sendFlexMsg($lineEventsRequestData, $this->issue);
                 break;
@@ -241,35 +234,40 @@ class CommandService
                 break;
             case '抽':
                 $data = HeroImageModel::query();
-                if (count($messageArrry) == 2 && is_numeric($command)) $data->where('hero_id', $content);
+                if (count($messageArrry) == 2 && is_numeric($command)) {
+                    $data->where('hero_id', $content);
+                }
                 $url = $data->pluck('image', 'id')->toArray();
-                if (count($messageArrry) == 2 && is_numeric($command) && !$url)
-                {
+                if (count($messageArrry) == 2 && is_numeric($command) && ! $url) {
                     $toastText = '請輸入正確編號~';
                     $this->sendToastFlexMsg($lineEventsRequestData, $toastText, $this->quickReply_1, '#E53935', false, '查無圖片');
+
                     return;
                 }
-                if (count($messageArrry) > 2) return;
-                $key       = array_rand($url);
-                $url       = $url[$key];
+                if (count($messageArrry) > 2) {
+                    return;
+                }
+                $key = array_rand($url);
+                $url = $url[$key];
                 $selection = UserSelectHeroModel::findByUserId($user_id);
                 $selection?->update(['image_id' => $key]);
                 $this->sendImgMsg($lineEventsRequestData, $url, $this->quickReply_1);
                 break;
             case '忘記':
-                if ($content) return;
+                if ($content) {
+                    return;
+                }
                 $image_id = UserSelectHeroModel::getImageIdByUserId($user_id);
-                if (!$image_id)
-                {
+                if (! $image_id) {
                     $toastText = '沒有圖片可以忘記~';
                     $this->sendToastFlexMsg($lineEventsRequestData, $toastText, $this->quickReply_1, '#E53935', false, '忘記失敗');
                     break;
                 }
-                $img       = HeroImageModel::find($image_id);
-                $name      = HeroListModel::find($img->hero_id)?->name;
-                $toastText = (!str_contains($text, $name)) ? '他是誰... 我忘了~' : '我絕對不會忘記...自己的~';
+                $img = HeroImageModel::find($image_id);
+                $name = HeroListModel::find($img->hero_id)?->name;
+                $toastText = (! str_contains($text, $name)) ? '他是誰... 我忘了~' : '我絕對不會忘記...自己的~';
                 HeroImageModel::destroy($image_id);
-                Storage::delete($img->image . '.jpg');
+                Storage::delete($img->image.'.jpg');
                 $this->sendToastFlexMsg($lineEventsRequestData, $toastText, $this->quickReply_1, '#00B900', false, $toastText);
                 break;
             case '秀角':
@@ -277,108 +275,91 @@ class CommandService
                 break;
             case '加角':
                 $themeColor = '#00B900';
-                if (!$content)
-                {
-                    $toastText  = '請輸入英雄名字 (範例: 加角 英雄名字)';
+                if (! $content) {
+                    $toastText = '請輸入英雄名字 (範例: 加角 英雄名字)';
                     $themeColor = '#E53935';
-                }
-                else
-                {
-                    $tmp       = HeroListModel::getHeroByName($content);
-                    $toastText = ($content . ($tmp ? '已在清單中~' : '已新增清單~'));
-                    if (!$tmp) HeroListModel::create(['name' => $content]);
+                } else {
+                    $tmp = HeroListModel::getHeroByName($content);
+                    $toastText = ($content.($tmp ? '已在清單中~' : '已新增清單~'));
+                    if (! $tmp) {
+                        HeroListModel::create(['name' => $content]);
+                    }
                 }
                 $this->sendToastFlexMsg($lineEventsRequestData, $toastText, $this->quickReply_1, $themeColor, false, '新增英雄');
                 break;
             case '選角':
                 $themeColor = '#00B900'; // 預設成功為綠色
-                if (!$content)
-                {
-                    $toastText  = '請輸入英雄編號~';
+                if (! $content) {
+                    $toastText = '請輸入英雄編號~';
                     $themeColor = '#E53935'; // 錯誤提示為紅色
-                }
-                else
-                {
+                } else {
                     $name = HeroListModel::find($content)?->name;
-                    if (!$name)
-                    {
-                        $toastText  = '請輸入正確編號~';
+                    if (! $name) {
+                        $toastText = '請輸入正確編號~';
                         $themeColor = '#E53935'; // 錯誤提示為紅色
-                    }
-                    else
-                    {
+                    } else {
                         $heroSelect = UserSelectHeroModel::findByUserId($user_id);
-                        if (!$heroSelect)
-                        {
+                        if (! $heroSelect) {
                             UserSelectHeroModel::create(['user_id' => $user_id, 'hero_id' => $content]);
-                        }
-                        else
-                        {
+                        } else {
                             $heroSelect->update(['hero_id' => $content]);
                             UserBossAbilityModel::updateHeroForUser($user_id, $content);
                         }
                         UserListModel::updateUserStatus($user_id, 'CHOICE');
-                        $toastText = ($name . '即將為你服務~');
+                        $toastText = ($name.'即將為你服務~');
                     }
                 }
                 $this->sendToastFlexMsg($lineEventsRequestData, $toastText, $this->quickReply_1, $themeColor, false, '選角服務 :3');
                 break;
             case '加圖':
-                if (!$content)
-                {
+                if (! $content) {
                     // 呼叫可點選的英雄列表，並替換點擊後的指令為「加圖」
                     $this->sendHeroListFlexMsg($lineEventsRequestData, $this->hero, $this->quickReply_1, '加圖', '請點擊上方英雄以準備上傳圖片');
+
                     return; // 中斷，因為已經發送了 Flex Message
-                }
-                else
-                {
+                } else {
                     $name = HeroListModel::find($content)?->name;
-                    if (!$name)
-                    {
+                    if (! $name) {
                         $text .= '請輸入正確編號~';
                         $this->sendToastFlexMsg($lineEventsRequestData, $text, $this->quickReply_1, '#E53935');
+
                         return;
                     }
 
-                    if ($user->status == 'ADDING')
-                    {
+                    if ($user->status == 'ADDING') {
                         HeroImageModel::updateHeroForAddingImage($user_id, $content);
-                    }
-                    else
-                    {
+                    } else {
                         UserListModel::updateUserStatus($user_id, 'ADDING');
                         HeroImageModel::create([
                             'hero_id' => $content,
                             'user_id' => $user_id,
-                            'status'  => 'ADDING',
+                            'status' => 'ADDING',
                         ]);
                     }
-                    $text .= ('請上傳 ' . $name . ' 的圖片~');
+                    $text .= ('請上傳 '.$name.' 的圖片~');
                     $this->sendToastFlexMsg($lineEventsRequestData, $text, $this->quickReply_1, '#00B900', false, '準備上傳圖片');
                 }
                 break;
             case '打王':
-                if ($content) return;
+                if ($content) {
+                    return;
+                }
                 $logs = $battleService->startBattle($user_id, $text);
-                if (is_array($logs))
-                {
+                if (is_array($logs)) {
                     $infoData = $battleService->getInfo($user_id, $text);
                     $this->sendBattleLogFlexMsg($lineEventsRequestData, $logs, $this->quickReply_2, $infoData);
-                }
-                else
-                {
+                } else {
                     $this->sendToastFlexMsg($lineEventsRequestData, $logs, $this->quickReply_2, '#E53935', false, '召喚失敗');
                 }
                 break;
             case '資訊':
-                if ($content) return;
-                $infoData = $battleService->getInfo($user_id, $text);
-                if ($infoData)
-                {
-                    $this->sendInfoFlexMsg($lineEventsRequestData, $infoData, $this->quickReply_2);
+                if ($content) {
+                    return;
                 }
-                else
-                {
+                $infoData = $battleService->getInfo($user_id, $text);
+                if ($infoData) {
+                    $this->sendInfoFlexMsg($lineEventsRequestData, $infoData, $this->quickReply_2);
+                } else {
                     $text .= '請先開始戰鬥';
                     $this->sendToastFlexMsg($lineEventsRequestData, $text, $this->quickReply_2, '#E53935', false, '請先開始戰鬥');
                 }
@@ -387,16 +368,75 @@ class CommandService
             case '治療':
             case '防禦':
             case '大招':
-                if ($content) return;
+                if ($content) {
+                    return;
+                }
                 $logs = $battleService->executeAction($command, $user_id, $text);
-                if (is_array($logs))
-                {
+                if (is_array($logs)) {
                     $infoData = $battleService->getInfo($user_id, $text);
                     $this->sendBattleLogFlexMsg($lineEventsRequestData, $logs, $this->quickReply_2, $infoData);
-                }
-                else
-                {
+                } else {
                     $this->sendToastFlexMsg($lineEventsRequestData, $logs, $this->quickReply_2, '#E53935', false, '戰鬥提醒');
+                }
+                break;
+            default:
+                // 只有在該群組/頻道啟用錯字檢查，且使用者不在排除名單內時，才進行 AI 偵測
+                $isTypoCheckEnabled = TypoListenGroupModel::isTypoCheckEnabled($channel);
+                if ($isTypoCheckEnabled && $checkUserId && ! $isExcluded) {
+                    // 呼叫 Gemini 進行錯字偵測與霸總回覆
+                    $geminiService = new GeminiService;
+                    $typoResult = $geminiService->checkTypo($userMessage);
+
+                    if ($typoResult) {
+                        $wrong = $typoResult['wrong'];
+                        $correct = $typoResult['correct'];
+                        $reply = $typoResult['reply'];
+
+                        // 1. 寫入或查詢 typo_list
+                        $typoEntry = TypoListModel::where('wrong', $wrong)
+                            ->where('correct', $correct)
+                            ->first();
+
+                        if (! $typoEntry) {
+                            $typoEntry = TypoListModel::create([
+                                'wrong' => $wrong,
+                                'correct' => $correct,
+                                'is_ai' => true,
+                            ]);
+                            // 清除本機快速比對快取
+                            Cache::forget('typo_list_cache');
+                        }
+
+                        // 2. 寫入 typo_logs
+                        $individualUser = $this->findOrCreateUser($checkUserId, $channel);
+                        TypoLogModel::create([
+                            'user_id' => $individualUser->id,
+                            'typo_id' => $typoEntry->id,
+                            'wrong_text' => mb_substr($userMessage, 0, 255),
+                            'channel_id' => $channel,
+                        ]);
+
+                        // 3. 回覆使用者：使用引用回覆發送霸總的糾正話語
+                        $this->sendToastFlexMsg(
+                            $lineEventsRequestData,
+                            $reply,
+                            [],
+                            '#FF9800', // 警告橘
+                            true, // 啟用引用回覆
+                            '嗶嗶嗶~ 錯字糾正！'
+                        );
+
+                        // 4. 將新的霸總罵人詞彙存入 typo_reply 表中 (限制 50 字元以配合欄位長度限制)
+                        if (! empty($reply)) {
+                            $truncatedReply = mb_substr($reply, 0, 50);
+                            $replyExists = TypoReplyModel::where('reply', $truncatedReply)->exists();
+                            if (! $replyExists) {
+                                TypoReplyModel::create([
+                                    'reply' => $truncatedReply,
+                                ]);
+                            }
+                        }
+                    }
                 }
                 break;
         }
@@ -409,22 +449,18 @@ class CommandService
     {
         $channel = $this->getChannel($lineEventsRequestData->getSource());
         $content = $this->messageService->getImageContent($lineEventsRequestData->getMessage()['id']);
-        $user    = UserListModel::findByLineId($channel);
-        if ($user->status == 'ADDING')
-        {
+        $user = UserListModel::findByLineId($channel);
+        if ($user->status == 'ADDING') {
             $uuid = uniqid();
-            Storage::put('/UploadPhoto/' . $uuid . '.jpg', $content);
-            $md5   = md5_file(storage_path("app/UploadPhoto/{$uuid}.jpg"));
+            Storage::put('/UploadPhoto/'.$uuid.'.jpg', $content);
+            $md5 = md5_file(storage_path("app/UploadPhoto/{$uuid}.jpg"));
             $exist = HeroImageModel::existsWithImageHash($md5);
-            if (!$exist)
-            {
+            if (! $exist) {
                 Storage::move("/UploadPhoto/{$uuid}.jpg", "/UploadPhoto/{$md5}.jpg");
                 HeroImageModel::finalizeAddingImage($user->id, $md5);
                 UserListModel::updateUserStatus($user->id, 'CHOICE');
                 $toastText = '圖片已成功上傳！';
-            }
-            else
-            {
+            } else {
                 $toastText = '圖已存在~';
             }
             Storage::delete("/UploadPhoto/{$uuid}.jpg");
@@ -438,8 +474,7 @@ class CommandService
     private function getTimeRangeAndLabel(?string $keyword): array
     {
         $now = \Carbon\Carbon::now();
-        switch ($keyword)
-        {
+        switch ($keyword) {
             case '全部':
             case '所有':
                 return [null, null, '全部'];
@@ -474,29 +509,26 @@ class CommandService
         $user = UserListModel::findByLineId($lineId);
 
         // 1. 如果使用者不存在，則建立
-        if (!$user)
-        {
+        if (! $user) {
             $displayName = ($this->platform === 'line' && method_exists($this->messageService, 'getProfile'))
                 ? $this->messageService->getProfile($lineId, $sourceId)
                 : null;
 
             return UserListModel::create([
-                'userId'          => $lineId,
-                'name'            => $displayName,
+                'userId' => $lineId,
+                'name' => $displayName,
                 'name_updated_at' => now(),
-                'status'          => 'UNCHOICE',
-                'platform'        => $this->platform,
+                'status' => 'UNCHOICE',
+                'platform' => $this->platform,
             ]);
         }
 
         $needsUpdate = empty($user->name) ||
             ($this->platform === 'line' && (empty($user->name_updated_at) || Carbon::parse($user->name_updated_at)->diffInDays(now()) >= 7));
 
-        if ($needsUpdate && method_exists($this->messageService, 'getProfile'))
-        {
+        if ($needsUpdate && method_exists($this->messageService, 'getProfile')) {
             $displayName = $this->messageService->getProfile($lineId, $sourceId);
-            if ($displayName && $displayName !== $user->name)
-            {
+            if ($displayName && $displayName !== $user->name) {
                 $user->update(['name' => $displayName, 'name_updated_at' => now()]);
             }
         }
@@ -506,6 +538,7 @@ class CommandService
 
     /**
      * 處理錯字檢查相關邏輯
+     *
      * @throws GuzzleException
      */
     private function handleTypoCheck($lineEventsRequestData, string $userMessage, string $checkUserId, string $channel): void
@@ -515,8 +548,7 @@ class CommandService
         $internalUserId = $individualUser->id;
 
         $typoResult = $this->commandCheckTextTypo($userMessage, $internalUserId, $channel);
-        if (!empty($typoResult))
-        {
+        if (! empty($typoResult)) {
             // 發現錯字！使用複合式回覆
             $this->sendToastFlexMsg(
                 $lineEventsRequestData,
@@ -532,73 +564,67 @@ class CommandService
 
     /**
      * 處理所有錯字統計報告相關的指令
+     *
      * @throws GuzzleException
      */
     private function handleTypoReportCommands(string $command, string $content, $lineEventsRequestData, ?int $user_id, ?string $checkUserId, string $channel): void
     {
-        switch ($command)
-        {
+        switch ($command) {
             case '錯字排行':
                 // 防呆：錯字排行指令只應在群組內使用
-                if (!Str::startsWith($channel, 'C'))
-                {
+                if (! Str::startsWith($channel, 'C')) {
                     $this->sendToastFlexMsg($lineEventsRequestData, '「錯字排行」指令只能在群組中使用哦！', [], '#E53935', false, '指令錯誤');
                     break;
                 }
-                list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
+                [$start, $end, $timeLabel] = $this->getTimeRangeAndLabel($content);
                 $leaders = TypoLogModel::getUserRanking($channel, null, $start, $end, 5);
                 $this->messageService->replyTypoLeaderboardFlexMsg($lineEventsRequestData, $leaders, $timeLabel);
                 break;
 
             case '我的錯字':
-                list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
+                [$start, $end, $timeLabel] = $this->getTimeRangeAndLabel($content);
                 $individualUser = $checkUserId ? UserListModel::findByLineId($checkUserId) : null;
-                $targetUserId   = $individualUser ? $individualUser->id : $user_id;
-                $myTypos        = TypoLogModel::getTypoRanking(null, $targetUserId, $start, $end, 5);
-                $userName       = $individualUser->name ?? UserListModel::find($user_id)?->name ?? '你';
+                $targetUserId = $individualUser ? $individualUser->id : $user_id;
+                $myTypos = TypoLogModel::getTypoRanking(null, $targetUserId, $start, $end, 5);
+                $userName = $individualUser->name ?? UserListModel::find($user_id)?->name ?? '你';
                 $this->messageService->replyPersonalTypoFlexMsg($lineEventsRequestData, $userName, $myTypos, $timeLabel);
                 break;
 
             case '他的錯字':
             case '查錯字':
                 $mentionees = $lineEventsRequestData->getMessage()['mention']['mentionees'] ?? [];
-                if (empty($mentionees))
-                {
+                if (empty($mentionees)) {
                     $this->sendToastFlexMsg($lineEventsRequestData, '請 @標記 你想查詢的人！', [], '#E53935', false, '查詢失敗');
                     break;
                 }
 
                 $targetLineId = $mentionees[0]['userId'] ?? null;
-                if (!$targetLineId)
-                {
+                if (! $targetLineId) {
                     $this->sendToastFlexMsg($lineEventsRequestData, '無法解析標記對象！請確認標記是否正確。', [], '#E53935', false, '解析失敗');
                     break;
                 }
 
                 $targetUser = UserListModel::findByLineId($targetLineId);
-                if (!$targetUser)
-                {
+                if (! $targetUser) {
                     $this->sendToastFlexMsg($lineEventsRequestData, '資料庫中找不到這個人的紀錄哦！', [], '#E53935', false, '查無此人');
                     break;
                 }
 
                 // 從訊息陣列中尋找是否有輸入「時間關鍵字」
-                $timeKeyword  = null;
+                $timeKeyword = null;
                 $timeKeywords = ['全部', '所有', '上週', '上一週', '本月', '這個月', '一個月', '上月', '上個月', '今年', '去年', '本週', '這週', '一週'];
                 // 把 @user 這種 mention tag 濾掉，避免影響時間關鍵字判斷
                 $filteredMessageArray = array_filter(explode(' ', $lineEventsRequestData->getMessage()['text']), function ($word) {
-                    return !str_starts_with($word, '@');
+                    return ! str_starts_with($word, '@');
                 });
-                foreach ($filteredMessageArray as $word)
-                {
-                    if (in_array($word, $timeKeywords))
-                    {
+                foreach ($filteredMessageArray as $word) {
+                    if (in_array($word, $timeKeywords)) {
                         $timeKeyword = $word;
                         break;
                     }
                 }
 
-                list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($timeKeyword);
+                [$start, $end, $timeLabel] = $this->getTimeRangeAndLabel($timeKeyword);
                 $hisTypos = TypoLogModel::getTypoRanking(null, $targetUser->id, $start, $end, 5);
                 $userName = $targetUser->name ?? '這名玩家';
                 $this->messageService->replyPersonalTypoFlexMsg($lineEventsRequestData, $userName, $hisTypos, $timeLabel);
@@ -606,12 +632,11 @@ class CommandService
 
             case '熱門錯字':
                 // 防呆：熱門錯字指令只應在群組內使用
-                if (!Str::startsWith($channel, 'C'))
-                {
+                if (! Str::startsWith($channel, 'C')) {
                     $this->sendToastFlexMsg($lineEventsRequestData, '「熱門錯字」指令只能在群組中使用哦！', [], '#E53935', false, '指令錯誤');
                     break;
                 }
-                list($start, $end, $timeLabel) = $this->getTimeRangeAndLabel($content);
+                [$start, $end, $timeLabel] = $this->getTimeRangeAndLabel($content);
                 $topTypos = TypoLogModel::getTypoRanking($channel, null, $start, $end, 5);
                 $this->messageService->replyTopTyposFlexMsg($lineEventsRequestData, $topTypos, $timeLabel);
                 break;
@@ -622,7 +647,8 @@ class CommandService
     {
         // 導入快取機制：將錯字清單暫存 60 分鐘，大幅降低 DB 查詢負擔
         $typos = Cache::remember('typo_list_cache', 3600, function () {
-            return TypoListModel::all();
+            // 僅載入非 AI 偵測的本地錯字名單，避免 AI 偵測到的錯字造成本機字串比對誤檢
+            return TypoListModel::where('is_ai', false)->get();
         });
 
         // 1. 導入白名單快取機制：將合法字詞清單暫存 60 分鐘
@@ -631,25 +657,21 @@ class CommandService
         });
 
         $filteredMessage = $userMessage;
-        foreach ($whitelist as $validWord)
-        {
+        foreach ($whitelist as $validWord) {
             $filteredMessage = str_replace($validWord, '***', $filteredMessage);
         }
 
         $corrections = [];
-        foreach ($typos as $typo)
-        {
+        foreach ($typos as $typo) {
             // 3. 改用遮蔽後的 $filteredMessage 來檢查錯字
-            if (Str::contains($filteredMessage, $typo->wrong))
-            {
+            if (Str::contains($filteredMessage, $typo->wrong)) {
                 $corrections[] = $typo->correct;
 
                 // 如果有抓到使用者，就寫入錯字明細表
-                if ($userId)
-                {
+                if ($userId) {
                     TypoLogModel::create([
-                        'user_id'    => $userId,
-                        'typo_id'    => $typo->id,
+                        'user_id' => $userId,
+                        'typo_id' => $typo->id,
                         'wrong_text' => mb_substr($userMessage, 0, 255),
                         'channel_id' => $channel,
                     ]);
@@ -657,8 +679,7 @@ class CommandService
             }
         }
 
-        if (empty($corrections))
-        {
+        if (empty($corrections)) {
             return [];
         }
 
@@ -666,15 +687,14 @@ class CommandService
 
         return [
             'random_reply' => $randomReply,
-            'corrections'  => array_slice($corrections, 0, 5)
+            'corrections' => array_slice($corrections, 0, 5),
         ];
     }
 
     public function addTypoList($wrongText, $correctText): void
     {
         $check = TypoListModel::getTypoByWrongText($wrongText);
-        if (!$check)
-        {
+        if (! $check) {
             TypoListModel::addTypo($wrongText, $correctText);
             // 新增錯字成功後清除快取，讓下次有人講話時能抓到最新的錯字清單
             Cache::forget('typo_list_cache');
@@ -684,13 +704,14 @@ class CommandService
     public function addTypoWhitelist(string $word): bool
     {
         $check = TypoWhitelistModel::where('word', $word)->exists();
-        if (!$check)
-        {
+        if (! $check) {
             TypoWhitelistModel::create(['word' => $word]);
             // 新增白名單成功後清除快取，下次檢查錯字時會自動重新撈取並快取
             Cache::forget('typo_whitelist_cache');
+
             return true;
         }
+
         return false;
     }
 
