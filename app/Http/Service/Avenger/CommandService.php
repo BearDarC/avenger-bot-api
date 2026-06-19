@@ -189,7 +189,10 @@ class CommandService
         }
 
         // 檢查這個群組/頻道是否有在資料庫中被啟用錯字檢查，且使用者不在排除名單內
-        if (TypoListenGroupModel::isTypoCheckEnabled($channel) && $checkUserId && ! $isExcluded) {
+        $isTypoCheckEnabled = TypoListenGroupModel::isTypoCheckEnabled($channel);
+        \Illuminate\Support\Facades\Log::info("Typo check check: channel={$channel}, checkUserId={$checkUserId}, isEnabled=" . ($isTypoCheckEnabled ? 'true' : 'false') . ", isExcluded=" . ($isExcluded ? 'true' : 'false'));
+        if ($isTypoCheckEnabled && $checkUserId && ! $isExcluded) {
+            \Illuminate\Support\Facades\Log::info("Typo check is active, calling handleTypoCheck");
             $this->handleTypoCheck($lineEventsRequestData, $userMessage, $checkUserId, $channel);
         }
 
@@ -382,8 +385,10 @@ class CommandService
             default:
                 // 只有在該群組/頻道啟用錯字檢查，且使用者不在排除名單內時，才進行 AI 偵測
                 $isTypoCheckEnabled = TypoListenGroupModel::isTypoCheckEnabled($channel);
+                \Illuminate\Support\Facades\Log::info("Default case: channel={$channel}, checkUserId={$checkUserId}, isEnabled=" . ($isTypoCheckEnabled ? 'true' : 'false') . ", isExcluded=" . ($isExcluded ? 'true' : 'false'));
                 if ($isTypoCheckEnabled && $checkUserId && ! $isExcluded) {
                     // 呼叫 Gemini 進行錯字偵測與霸總回覆
+                    \Illuminate\Support\Facades\Log::info("Calling Gemini checkTypo for message: '{$userMessage}'");
                     $geminiService = new GeminiService;
                     $typoResult = $geminiService->checkTypo($userMessage);
 

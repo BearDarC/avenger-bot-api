@@ -67,7 +67,11 @@ Route::get('/{prefix}/backend-vue/assets/{filename}', function ($prefix, $filena
     return $serveAsset($filename);
 })->where('prefix', '.*')->where('filename', '.*');
 
-// ----------------------------------------------------
+Route::get('/restart-queue', function () {
+    \Illuminate\Support\Facades\Artisan::call('queue:restart');
+    return 'Queue restart signal sent!';
+});
+
 // 將所有未匹配的路由全面交給 Vue SPA 處理
 Route::fallback(function () {
     return view('backend-spa');
