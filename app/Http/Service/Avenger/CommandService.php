@@ -436,17 +436,6 @@ class CommandService
                             '嗶嗶嗶~ 錯字糾正！',
                             $reply
                         );
-
-                        // 4. 將新的霸總罵人詞彙存入 typo_reply 表中 (限制 50 字元以配合欄位長度限制)
-                        if (! empty($reply)) {
-                            $truncatedReply = mb_substr($reply, 0, 50);
-                            $replyExists = TypoReplyModel::where('reply', $truncatedReply)->exists();
-                            if (! $replyExists) {
-                                TypoReplyModel::create([
-                                    'reply' => $truncatedReply,
-                                ]);
-                            }
-                        }
                     }
                 }
                 break;
