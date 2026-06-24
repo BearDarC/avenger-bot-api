@@ -425,14 +425,16 @@ class CommandService
                             ]);
                         }
 
-                        // 3. 回覆使用者：使用引用回覆發送霸總的糾正話語
+                        // 3. 回覆使用者：先以引用回覆發送通用霸總痛罵，再印出正確字
+                        $corrections = array_column($typoResult['typos'], 'correct');
                         $this->sendToastFlexMsg(
                             $lineEventsRequestData,
-                            $reply,
+                            $corrections,
                             [],
                             '#FF9800', // 警告橘
                             true, // 啟用引用回覆
-                            '嗶嗶嗶~ 錯字糾正！'
+                            '嗶嗶嗶~ 錯字糾正！',
+                            $reply
                         );
 
                         // 4. 將新的霸總罵人詞彙存入 typo_reply 表中 (限制 50 字元以配合欄位長度限制)
