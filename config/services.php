@@ -34,6 +34,7 @@ return [
     'gemini' => [
         'api_key' => env('GEMINI_API_KEY'),
         'typo_check_enabled' => env('GEMINI_TYPO_CHECK_ENABLED', true),
+        'ai_chat_enabled' => env('GEMINI_AI_CHAT_ENABLED', true),
     ],
 
 ];

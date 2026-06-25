@@ -150,4 +150,79 @@ class GeminiService
 
         return null;
     }
+
+    /**
+     * 呼叫 Gemini 進行群組/頻道閒聊
+     *
+     * @param array $history 歷史訊息陣列，格式為 ["發言者: 訊息"]
+     * @param string|null $heroName 扮演的英雄名稱
+     * @return string|null 成功時回傳 AI 回覆，失敗時回傳 null
+     */
+    public function chat(array $history, ?string $heroName = null): ?string
+    {
+        if (empty($this->apiKey)) {
+            Log::warning('Gemini API key is not configured in services.php.');
+
+            return null;
+        }
+
+        try {
+            $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key='.$this->apiKey;
+
+            $historyString = implode("\n", $history);
+
+            if ($heroName) {
+                $systemInstruction = "你是一個聊天機器人。現在，你正身處一個群組聊天中。你所扮演的角色是【{$heroName}】。\n"
+                    ."請閱讀以下前 10 句聊天紀錄（包含發言者與內容），並以【{$heroName}】的口吻與個性，突然插入對話回覆一句話。\n"
+                    ."【核心原則】：\n"
+                    ."1. 你的回覆必須非常簡短，嚴格限制在 30 個繁體中文字以內，越精煉越好。\n"
+                    ."2. 要自然、幽默、毒舌或溫暖（視角色設定而定），能回應或嘲諷聊天內容的重點。\n"
+                    ."3. 不要帶有任何多餘的前綴或後綴（如「角色回覆：」、「{$heroName}：」），直接輸出你說的話即可。";
+            } else {
+                $systemInstruction = "你是一個聊天機器人。現在，你正身處一個群組聊天中。\n"
+                    ."請閱讀以下前 10 句聊天紀錄（包含發言者與內容），並以幽默、風趣且霸氣的霸道總裁口吻，突然插入對話回覆一句話。\n"
+                    ."【核心原則】：\n"
+                    ."1. 你的回覆必須非常簡短，嚴格限制在 30 個繁體中文字以內，越精煉越好。\n"
+                    ."2. 要展現霸氣、嫌棄但又帶點關心的總裁特質，能精準吐槽或回應聊天內容的重點。\n"
+                    ."3. 直接輸出你說的話即可，不要帶有任何前綴。";
+            }
+
+            Log::info('Gemini chat: Sending history: ' . $historyString);
+
+            $response = $this->client->post($url, [
+                'headers' => [
+                    'Content-Type' => 'application/json',
+                ],
+                'json' => [
+                    'contents' => [
+                        [
+                            'parts' => [
+                                ['text' => "以下是最近的對話紀錄：\n" . $historyString],
+                            ],
+                        ],
+                    ],
+                    'systemInstruction' => [
+                        'parts' => [
+                            ['text' => $systemInstruction],
+                        ],
+                    ],
+                ],
+            ]);
+
+            if ($response->getStatusCode() === 200) {
+                $body = $response->getBody()->getContents();
+                Log::info('Gemini chat API Response: '.$body);
+                $contents = json_decode($body, true);
+                $reply = $contents['candidates'][0]['content']['parts'][0]['text'] ?? null;
+
+                if (! empty($reply)) {
+                    return trim($reply);
+                }
+            }
+        } catch (\Exception $e) {
+            Log::error('Gemini API 閒聊失敗: '.$e->getMessage());
+        }
+
+        return null;
+    }
 }

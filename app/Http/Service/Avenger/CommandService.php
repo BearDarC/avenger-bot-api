@@ -110,6 +110,12 @@ class CommandService
         return $heroName ? ($heroName.':'."\r\n") : '';
     }
 
+    public function getHeroName($channel): ?string
+    {
+        $user = UserListModel::with('selection.hero')->where('userId', $channel)->first();
+        return $user?->selection?->hero?->name;
+    }
+
     public function goJoinOrFollow($lineEventsRequestData): void
     {
         // 加機器人 or 刪機器人
@@ -193,7 +199,9 @@ class CommandService
         \Illuminate\Support\Facades\Log::info("Typo check check: channel={$channel}, checkUserId={$checkUserId}, isEnabled=" . ($isTypoCheckEnabled ? 'true' : 'false') . ", isExcluded=" . ($isExcluded ? 'true' : 'false'));
         if ($isTypoCheckEnabled && $checkUserId && ! $isExcluded) {
             \Illuminate\Support\Facades\Log::info("Typo check is active, calling handleTypoCheck");
-            $this->handleTypoCheck($lineEventsRequestData, $userMessage, $checkUserId, $channel);
+            if ($this->handleTypoCheck($lineEventsRequestData, $userMessage, $checkUserId, $channel)) {
+                return;
+            }
         }
 
         // 優化：集中處理使用者/頻道的查找、建立與名稱更新
@@ -383,59 +391,43 @@ class CommandService
                 }
                 break;
             default:
-                // 只有在該群組/頻道啟用錯字檢查，且使用者不在排除名單內時，才進行 AI 偵測
-                $isTypoCheckEnabled = TypoListenGroupModel::isTypoCheckEnabled($channel);
-                $isAiEnabled = config('services.gemini.typo_check_enabled', true);
-                \Illuminate\Support\Facades\Log::info("Default case: channel={$channel}, checkUserId={$checkUserId}, isEnabled=" . ($isTypoCheckEnabled ? 'true' : 'false') . ", isExcluded=" . ($isExcluded ? 'true' : 'false') . ", isAiEnabled=" . ($isAiEnabled ? 'true' : 'false'));
-                if ($isAiEnabled && $isTypoCheckEnabled && $checkUserId && ! $isExcluded) {
-                    // 呼叫 Gemini 進行錯字偵測與霸總回覆
-                    \Illuminate\Support\Facades\Log::info("Calling Gemini checkTypo for message: '{$userMessage}'");
-                    $geminiService = new GeminiService;
-                    $typoResult = $geminiService->checkTypo($userMessage);
+                $isAiChatEnabled = config('services.gemini.ai_chat_enabled', true);
+                if ($isAiChatEnabled) {
+                    $senderName = 'Someone';
+                    if ($checkUserId) {
+                        $sender = UserListModel::findByLineId($checkUserId);
+                        if ($sender && !empty($sender->name)) {
+                            $senderName = $sender->name;
+                        }
+                    }
 
-                    if ($typoResult && !empty($typoResult['typos'])) {
-                        $reply = $typoResult['reply'];
+                    $cacheKey = "chat_history_{$channel}";
+                    $history = Cache::get($cacheKey, []);
 
-                        foreach ($typoResult['typos'] as $typoItem) {
-                            $wrong = $typoItem['wrong'];
-                            $correct = $typoItem['correct'];
+                    // 將新對話格式化並加入陣列
+                    $history[] = "{$senderName}: {$userMessage}";
 
-                            // 1. 寫入或查詢 typo_list
-                            $typoEntry = TypoListModel::where('wrong', $wrong)
-                                ->where('correct', $correct)
-                                ->first();
+                    // 確保歷史訊息不超過 10 句
+                    if (count($history) > 10) {
+                        $history = array_slice($history, -10);
+                    }
 
-                            if (! $typoEntry) {
-                                $typoEntry = TypoListModel::create([
-                                    'wrong' => $wrong,
-                                    'correct' => $correct,
-                                    'is_ai' => true,
-                                ]);
-                                // 清除本機快速比對快取
-                                Cache::forget('typo_list_cache');
-                            }
+                    if (count($history) >= 10) {
+                        $heroName = $this->getHeroName($channel);
+                        \Illuminate\Support\Facades\Log::info("AI Chat triggered for channel {$channel} after 10 messages.");
+                        
+                        $geminiService = new GeminiService;
+                        $reply = $geminiService->chat($history, $heroName);
 
-                            // 2. 寫入 typo_logs
-                            $individualUser = $this->findOrCreateUser($checkUserId, $channel);
-                            TypoLogModel::create([
-                                'user_id' => $individualUser->id,
-                                'typo_id' => $typoEntry->id,
-                                'wrong_text' => mb_substr($userMessage, 0, 255),
-                                'channel_id' => $channel,
-                            ]);
+                        if (!empty($reply)) {
+                            $this->sendTextMsg($lineEventsRequestData, $reply);
                         }
 
-                        // 3. 回覆使用者：先以引用回覆發送通用霸總痛罵，再印出正確字
-                        $corrections = array_column($typoResult['typos'], 'correct');
-                        $this->sendToastFlexMsg(
-                            $lineEventsRequestData,
-                            $corrections,
-                            [],
-                            '#FF9800', // 警告橘
-                            true, // 啟用引用回覆
-                            '嗶嗶嗶~ 錯字糾正！',
-                            $reply
-                        );
+                        // 累積滿 10 句後清空快取
+                        Cache::forget($cacheKey);
+                    } else {
+                        // 未滿 10 句，將更新後的歷史訊息存回快取，設定 24 小時有效期間
+                        Cache::put($cacheKey, $history, 86400);
                     }
                 }
                 break;
@@ -541,7 +533,7 @@ class CommandService
      *
      * @throws GuzzleException
      */
-    private function handleTypoCheck($lineEventsRequestData, string $userMessage, string $checkUserId, string $channel): void
+    private function handleTypoCheck($lineEventsRequestData, string $userMessage, string $checkUserId, string $channel): bool
     {
         // 確保發言的「個人」存在於資料庫中
         $individualUser = $this->findOrCreateUser($checkUserId, $channel);
@@ -559,7 +551,10 @@ class CommandService
                 '嗶嗶嗶~ 有錯字！',
                 $typoResult['random_reply']
             );
+            return true;
         }
+
+        return false;
     }
 
     /**
