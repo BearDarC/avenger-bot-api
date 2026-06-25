@@ -392,41 +392,86 @@ class CommandService
                 break;
             default:
                 $isAiChatEnabled = config('services.gemini.ai_chat_enabled', true);
-                if ($isAiChatEnabled) {
+                $isGroupEnabled = TypoListenGroupModel::isTypoCheckEnabled($channel);
+                if ($isAiChatEnabled && $isGroupEnabled) {
+                    $heroName = $this->getHeroName($channel);
+                    if (empty($heroName)) {
+                        break;
+                    }
+
                     $senderName = 'Someone';
                     if ($checkUserId) {
-                        $sender = UserListModel::findByLineId($checkUserId);
+                        $sender = $this->findOrCreateUser($checkUserId, $channel);
                         if ($sender && !empty($sender->name)) {
                             $senderName = $sender->name;
                         }
                     }
 
+                    $maxLimit = (int) config('services.gemini.chat_max_limit', 10);
                     $cacheKey = "chat_history_{$channel}";
                     $history = Cache::get($cacheKey, []);
 
-                    // 將新對話格式化並加入陣列
-                    $history[] = "{$senderName}: {$userMessage}";
+                    // 將新對話儲存為陣列（包含發言者、內容與 quoteToken）
+                    $history[] = [
+                        'user_name' => $senderName,
+                        'text' => $userMessage,
+                        'quote_token' => $lineEventsRequestData->getMessage()['quoteToken'] ?? null,
+                    ];
 
-                    // 確保歷史訊息不超過 10 句
-                    if (count($history) > 10) {
-                        $history = array_slice($history, -10);
+                    // 確保歷史訊息不超過上限
+                    if (count($history) > $maxLimit) {
+                        $history = array_slice($history, -$maxLimit);
                     }
 
-                    if (count($history) >= 10) {
-                        $heroName = $this->getHeroName($channel);
-                        \Illuminate\Support\Facades\Log::info("AI Chat triggered for channel {$channel} after 10 messages.");
-                        
-                        $geminiService = new GeminiService;
-                        $reply = $geminiService->chat($history, $heroName);
+                    // 取得或產生下次觸發門檻
+                    $triggerKey = "chat_trigger_count_{$channel}";
+                    $nextTriggerCount = Cache::get($triggerKey);
+                    if ($nextTriggerCount === null) {
+                        $nextTriggerCount = rand(1, $maxLimit);
+                        Cache::put($triggerKey, $nextTriggerCount, 86400);
+                    }
 
-                        if (!empty($reply)) {
-                            $this->sendTextMsg($lineEventsRequestData, $reply);
+                    if (count($history) >= $nextTriggerCount) {
+                        $customPrompt = TypoListenGroupModel::getAiPrompt($channel);
+                        \Illuminate\Support\Facades\Log::info("AI Chat triggered for channel {$channel} at count " . count($history) . " (trigger threshold: {$nextTriggerCount}).");
+
+                        // 將快取中的歷史訊息格式化為字串陣列傳送給 Gemini
+                        $historyForGemini = array_map(function ($item) {
+                            return "{$item['user_name']}: {$item['text']}";
+                        }, $history);
+
+                        $geminiService = new GeminiService;
+                        $result = $geminiService->chat($historyForGemini, $heroName, $customPrompt);
+
+                        if ($result && !empty($result['is_interesting']) && !empty($result['reply'])) {
+                            $reply = $result['reply'];
+                            $replyToUser = $result['reply_to_user'];
+                            $quoteToken = null;
+
+                            // 如果 AI 判定有想要回應的人，則尋找對應的 quote_token
+                            if (!empty($replyToUser)) {
+                                $targetNameClean = trim(mb_strtolower($replyToUser));
+                                for ($i = count($history) - 1; $i >= 0; $i--) {
+                                    $histNameClean = trim(mb_strtolower($history[$i]['user_name']));
+                                    if ($histNameClean === $targetNameClean) {
+                                        $quoteToken = $history[$i]['quote_token'];
+                                        break;
+                                    }
+                                }
+                            }
+
+                            // 發送訊息（如果有 quoteToken 則進行引用，否則直接傳出）
+                            $this->sendTextMsg($lineEventsRequestData, $reply, [], $quoteToken ?? false);
+                        } else {
+                            \Illuminate\Support\Facades\Log::info("AI Chat skipped for channel {$channel} because Gemini determined there was no interesting highlight.");
                         }
 
-                        // 累積滿 10 句後清空快取
+                        // 觸發後清空歷史快取並重新產生下一次的隨機觸發門檻
                         Cache::forget($cacheKey);
+                        $nextTriggerCount = rand(1, $maxLimit);
+                        Cache::put($triggerKey, $nextTriggerCount, 86400);
                     } else {
-                        // 未滿 10 句，將更新後的歷史訊息存回快取，設定 24 小時有效期間
+                        // 未滿門檻，將更新後的歷史對話存回快取，設定 24 小時有效期間
                         Cache::put($cacheKey, $history, 86400);
                     }
                 }

@@ -23,4 +23,16 @@ class TypoListenGroupModel extends Model
     {
         return self::where('is_active', 1)->get();
     }
+
+    /**
+     * Get AI prompt for a specific group.
+     */
+    public static function getAiPrompt(string $channelId): ?string
+    {
+        $group = self::where('channel_id', $channelId)
+            ->where('is_active', 1)
+            ->first();
+            
+        return $group ? $group->ai_prompt : null;
+    }
 }

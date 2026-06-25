@@ -98,7 +98,12 @@ class MessageService
                 'text' => $v,
             ];
 
-            if ($isQuote) $body['messages'][$k]['quoteToken'] = $msg->getMessage()['quoteToken'] ?? '';
+            if ($isQuote) {
+                $quoteToken = is_string($isQuote) ? $isQuote : ($msg->getMessage()['quoteToken'] ?? '');
+                if (!empty($quoteToken)) {
+                    $body['messages'][$k]['quoteToken'] = $quoteToken;
+                }
+            }
 
             if ($quickReply)
             {
