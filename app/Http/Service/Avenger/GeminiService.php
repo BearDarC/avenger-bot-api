@@ -22,10 +22,10 @@ class GeminiService
     /**
      * 呼叫 Gemini 進行群組/頻道閒聊
      *
-     * @param array $history 歷史訊息陣列，格式為 ["發言者: 訊息"]
+     * @param array $history 歷史訊息陣列，每項為包含 id, text, quote_token 的陣列
      * @param string|null $heroName 扮演的英雄名稱
      * @param string|null $customPrompt 群組自訂AI人設提示詞
-     * @return array|null 成功時回傳 ['is_interesting' => ..., 'reply' => ..., 'reply_to_user' => ...]，失敗時回傳 null
+     * @return array|null 成功時回傳 ['is_interesting' => ..., 'reply' => ..., 'reply_to_index' => ...]，失敗時回傳 null
      */
     public function chat(array $history, ?string $heroName = null, ?string $customPrompt = null): ?array
     {
@@ -42,7 +42,8 @@ class GeminiService
         try {
             $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key='.$this->apiKey;
 
-            $historyString = implode("\n", $history);
+            // 直接將 user 的陣列結構轉為 JSON 傳給 AI，讓 AI、Log、快取的結構保持完全一致
+            $historyString = json_encode($history, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
 
             $coreRules = [
                 "1. 請評估最近的對話內容是否有值得回覆的話題點、吐槽點或爆點。若是無意義的打招呼、純表情符號、極度瑣碎無趣的內容，請將 is_interesting 設為 false，並將 reply 與 reply_to_index 設為 -1。",
@@ -52,20 +53,20 @@ class GeminiService
 
             if (!empty($customPrompt)) {
                 $systemInstruction = $customPrompt . "\n\n"
-                    . "請閱讀以下最近的對話紀錄（每則前均有 [ID: 數字] 標記），並根據上述指示，突然插入對話回覆一句話。\n";
+                    . "請閱讀以下最近的對話紀錄（JSON 陣列格式），並根據上述指示，突然插入對話回覆一句話。\n";
 
-                $coreRules[] = "4. 必須判定你這句回覆最想針對對話紀錄中的哪一則訊息進行回覆/吐槽。請在 reply_to_index 欄位填寫該訊息開頭的 ID 數字（必須為整數，例如 0, 1, 2...）。如果是對大家說的、沒有特定針對哪一則訊息，則 reply_to_index 填寫 -1。";
+                $coreRules[] = "4. 必須判定你這句回覆最想針對對話紀錄中的哪一則訊息進行回覆/吐槽。請在 reply_to_index 欄位填寫該訊息的 id 欄位值（必須為整數，例如 0, 1, 2...）。如果是對大家說的、沒有特定針對哪一則訊息，則 reply_to_index 填寫 -1。";
             } else {
                 $systemInstruction = "你是一個聊天機器人。現在，你正身處一個群組聊天中。你所扮演的角色是【{$heroName}】。\n"
-                    . "請閱讀以下最近的對話紀錄（每則前均有 [ID: 數字] 標記），並以該英雄角色的性格與說話語氣，突然插入對話回覆一句話。\n";
+                    . "請閱讀以下最近的對話紀錄（JSON 陣列格式），並以該英雄角色的性格與說話語氣，突然插入對話回覆一句話。\n";
 
                 $coreRules[] = "4. 若有回覆，要自然、幽默、毒舌或溫暖，符合角色設定並能回應或挑戰聊天內容的重點。";
-                $coreRules[] = "5. 必須判定你這句回覆最想針對對話紀錄中的哪一則訊息進行回覆/吐槽。請在 reply_to_index 欄位填寫該訊息開頭的 ID 數字（必須為整數，例如 0, 1, 2...）。如果是對大家說的、沒有特定針對哪一則訊息，則 reply_to_index 填寫 -1。";
+                $coreRules[] = "5. 必須判定你這句回覆最想針對對話紀錄中的哪一則訊息進行回覆/吐槽。請在 reply_to_index 欄位填寫該訊息的 id 欄位值（必須為整數，例如 0, 1, 2...）。如果是對大家說的、沒有特定針對哪一則訊息，則 reply_to_index 填寫 -1。";
             }
 
             $systemInstruction .= "【核心原則】：\n" . implode("\n", $coreRules);
 
-            Log::info('Gemini chat: Sending history: ' . $historyString);
+            Log::info("Gemini chat: Sending history: \n" . $historyString);
 
             $response = $this->client->post($url, [
                 'headers' => [
@@ -99,7 +100,7 @@ class GeminiService
                                 ],
                                 'reply_to_index' => [
                                     'type' => 'INTEGER',
-                                    'description' => '此回覆所針對/想要回應的對話紀錄中的訊息 ID (例如 0, 1, 2...)。必須是傳入的對話紀錄中開頭如 [ID: 數字] 的數字，型態為整數。若無特定針對對象，填 -1。',
+                                    'description' => '此回覆所針對/想要回應的對話紀錄中的訊息 id 欄位值 (例如 0, 1, 2...)。型態為整數。若無特定針對對象，填 -1。',
                                 ],
                             ],
                             'required' => ['is_interesting', 'reply', 'reply_to_index'],

@@ -400,21 +400,36 @@ class CommandService
                         break;
                     }
 
-                    $senderName = 'Someone';
-                    if ($checkUserId) {
-                        $sender = $this->findOrCreateUser($checkUserId, $channel);
-                        if ($sender && ! empty($sender->name)) {
-                            $senderName = $sender->name;
-                        }
-                    }
-
                     $maxLimit = (int) config('services.gemini.chat_max_limit', 10);
                     $cacheKey = "chat_history_{$channel}";
                     $history = Cache::get($cacheKey, []);
 
-                    // 將新對話儲存為陣列（包含發言者、內容與 quoteToken）
+                    // 確保舊快取結構相容（轉換為無 user_name 且包含 id 的新結構）
+                    $migrated = false;
+                    foreach ($history as $index => &$item) {
+                        if (!isset($item['id'])) {
+                            $item['id'] = $index;
+                            $migrated = true;
+                        }
+                        if (isset($item['user_name'])) {
+                            unset($item['user_name']);
+                            $migrated = true;
+                        }
+                    }
+                    unset($item);
+                    if ($migrated) {
+                        Cache::put($cacheKey, $history, 86400);
+                    }
+
+                    // 算出遞增的穩定 ID
+                    $nextId = 0;
+                    if (!empty($history)) {
+                        $nextId = (int)(end($history)['id'] ?? 0) + 1;
+                    }
+
+                    // 將新對話儲存為簡化的陣列（只包含 id、text 與 quote_token）
                     $history[] = [
-                        'user_name' => $senderName,
+                        'id' => $nextId,
                         'text' => $userMessage,
                         'quote_token' => $lineEventsRequestData->getMessage()['quoteToken'] ?? null,
                     ];
@@ -436,14 +451,8 @@ class CommandService
                         $customPrompt = TypoListenGroupModel::getAiPrompt($channel);
                         \Illuminate\Support\Facades\Log::info("AI Chat triggered for channel {$channel} at count ".count($history)." (trigger threshold: {$nextTriggerCount}).");
 
-                        // 將快取中的歷史訊息格式化為帶有 [ID: 數字] 標記的字串陣列傳送給 Gemini
-                        $historyForGemini = [];
-                        foreach ($history as $index => $item) {
-                            $historyForGemini[] = "[ID: {$index}] {$item['user_name']}: {$item['text']}";
-                        }
-
                         $geminiService = new GeminiService;
-                        $result = $geminiService->chat($historyForGemini, $heroName, $customPrompt);
+                        $result = $geminiService->chat($history, $heroName, $customPrompt);
 
                         if ($result && ! empty($result['is_interesting']) && ! empty($result['reply'])) {
                             $reply = $result['reply'];
@@ -451,10 +460,15 @@ class CommandService
                             $quoteToken = null;
 
                             // 如果 AI 判定有想要回應的特定訊息 ID，則取得對應的 quote_token
-                            if ($replyToIndex >= 0 && $replyToIndex < count($history)) {
-                                $quoteToken = $history[$replyToIndex]['quote_token'] ?? null;
-                                \Illuminate\Support\Facades\Log::info("AI Chat reply_to_index match found: ID={$replyToIndex}, speaker={$history[$replyToIndex]['user_name']}, text={$history[$replyToIndex]['text']}, quoteToken=".($quoteToken ? 'yes' : 'no'));
-                            } else {
+                            foreach ($history as $item) {
+                                if (isset($item['id']) && (int)$item['id'] === $replyToIndex) {
+                                    $quoteToken = $item['quote_token'] ?? null;
+                                    \Illuminate\Support\Facades\Log::info("AI Chat reply_to_index match found: ID={$replyToIndex}, text={$item['text']}, quoteToken=".($quoteToken ? 'yes' : 'no'));
+                                    break;
+                                }
+                            }
+
+                            if ($quoteToken === null) {
                                 \Illuminate\Support\Facades\Log::info('AI Chat reply_to_index is -1 or invalid, no message quoted.');
                             }
 
