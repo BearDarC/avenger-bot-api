@@ -45,22 +45,22 @@ class GeminiService
             $historyString = implode("\n", $history);
 
             $coreRules = [
-                "1. 請評估最近的對話內容是否有值得回覆的話題點、吐槽點或爆點。若是無意義的打招呼、純表情符號、極度瑣碎無趣的內容，請將 is_interesting 設為 false，並將 reply 與 reply_to_user 設為空字串 \"\"。",
+                "1. 請評估最近的對話內容是否有值得回覆的話題點、吐槽點或爆點。若是無意義的打招呼、純表情符號、極度瑣碎無趣的內容，請將 is_interesting 設為 false，並將 reply 與 reply_to_index 設為 -1。",
                 "2. 若有值得回覆的爆點，請將 is_interesting 設為 true，並在 reply 填入回覆內容。回覆必須非常簡短，嚴格限制在 30 個繁體中文字以內，越精煉越好。",
                 "3. 回覆時可以使用繁體中文與台語（台語可用漢字或常見諧音），若回覆中包含英文，請使用簡單常見的英文單字即可。"
             ];
 
             if (!empty($customPrompt)) {
                 $systemInstruction = $customPrompt . "\n\n"
-                    . "請閱讀以下最近的對話紀錄（包含發言者與內容），並根據上述指示，突然插入對話回覆一句話。\n";
+                    . "請閱讀以下最近的對話紀錄（每則前均有 [ID: 數字] 標記），並根據上述指示，突然插入對話回覆一句話。\n";
 
-                $coreRules[] = "4. 必須判定你這句回覆最想對對話紀錄中的哪位發言者說。如果你是針對某個特定的發言者回覆/吐槽，請在 reply_to_user 欄位填寫他的發言者名字（必須與對話紀錄中的發言者名字完全一致）。如果是對大家說的、沒有特定針對哪位發言者，則 reply_to_user 填寫空字串 \"\"。";
+                $coreRules[] = "4. 必須判定你這句回覆最想針對對話紀錄中的哪一則訊息進行回覆/吐槽。請在 reply_to_index 欄位填寫該訊息開頭的 ID 數字（必須為整數，例如 0, 1, 2...）。如果是對大家說的、沒有特定針對哪一則訊息，則 reply_to_index 填寫 -1。";
             } else {
                 $systemInstruction = "你是一個聊天機器人。現在，你正身處一個群組聊天中。你所扮演的角色是【{$heroName}】。\n"
-                    . "請閱讀以下最近的對話紀錄（包含發言者與內容），並以該英雄角色的性格與說話語氣，突然插入對話回覆一句話。\n";
+                    . "請閱讀以下最近的對話紀錄（每則前均有 [ID: 數字] 標記），並以該英雄角色的性格與說話語氣，突然插入對話回覆一句話。\n";
 
                 $coreRules[] = "4. 若有回覆，要自然、幽默、毒舌或溫暖，符合角色設定並能回應或挑戰聊天內容的重點。";
-                $coreRules[] = "5. 必須判定你這句回覆最想對對話紀錄中的哪位發言者說。如果你是針對某個特定的發言者回覆/吐槽，請在 reply_to_user 欄位填寫他的發言者名字（必須與對話紀錄中的發言者名字完全一致）。如果是對大家說的、沒有特定針對哪位發言者，則 reply_to_user 填寫空字串 \"\"。";
+                $coreRules[] = "5. 必須判定你這句回覆最想針對對話紀錄中的哪一則訊息進行回覆/吐槽。請在 reply_to_index 欄位填寫該訊息開頭的 ID 數字（必須為整數，例如 0, 1, 2...）。如果是對大家說的、沒有特定針對哪一則訊息，則 reply_to_index 填寫 -1。";
             }
 
             $systemInstruction .= "【核心原則】：\n" . implode("\n", $coreRules);
@@ -97,12 +97,12 @@ class GeminiService
                                     'type' => 'STRING',
                                     'description' => '最終的聊天回覆內容，必須限制在 30 個中文字以內。若 is_interesting 為 false 則填空字串。',
                                 ],
-                                'reply_to_user' => [
-                                    'type' => 'STRING',
-                                    'description' => '此回覆所針對/想要回應的對話紀錄中的發言者名字（必須與對話紀錄中出現的名字完全一致）。若無特定針對對象或 is_interesting 為 false，則填空字串。',
+                                'reply_to_index' => [
+                                    'type' => 'INTEGER',
+                                    'description' => '此回覆所針對/想要回應的對話紀錄中的訊息 ID (例如 0, 1, 2...)。必須是傳入的對話紀錄中開頭如 [ID: 數字] 的數字，型態為整數。若無特定針對對象，填 -1。',
                                 ],
                             ],
-                            'required' => ['is_interesting', 'reply', 'reply_to_user'],
+                            'required' => ['is_interesting', 'reply', 'reply_to_index'],
                         ],
                     ],
                 ],
@@ -129,7 +129,7 @@ class GeminiService
                         return [
                             'is_interesting' => (bool) $data['is_interesting'],
                             'reply' => isset($data['reply']) ? trim($data['reply']) : '',
-                            'reply_to_user' => !empty($data['reply_to_user']) ? trim($data['reply_to_user']) : null
+                            'reply_to_index' => isset($data['reply_to_index']) ? (int) $data['reply_to_index'] : -1
                         ];
                     }
                 }

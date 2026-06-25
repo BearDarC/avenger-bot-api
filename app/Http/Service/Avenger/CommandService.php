@@ -113,6 +113,7 @@ class CommandService
     public function getHeroName($channel): ?string
     {
         $user = UserListModel::with('selection.hero')->where('userId', $channel)->first();
+
         return $user?->selection?->hero?->name;
     }
 
@@ -196,9 +197,9 @@ class CommandService
 
         // 檢查這個群組/頻道是否有在資料庫中被啟用錯字檢查，且使用者不在排除名單內
         $isTypoCheckEnabled = TypoListenGroupModel::isTypoCheckEnabled($channel);
-        \Illuminate\Support\Facades\Log::info("Typo check check: channel={$channel}, checkUserId={$checkUserId}, isEnabled=" . ($isTypoCheckEnabled ? 'true' : 'false') . ", isExcluded=" . ($isExcluded ? 'true' : 'false'));
+        \Illuminate\Support\Facades\Log::info("Typo check check: channel={$channel}, checkUserId={$checkUserId}, isEnabled=".($isTypoCheckEnabled ? 'true' : 'false').', isExcluded='.($isExcluded ? 'true' : 'false'));
         if ($isTypoCheckEnabled && $checkUserId && ! $isExcluded) {
-            \Illuminate\Support\Facades\Log::info("Typo check is active, calling handleTypoCheck");
+            \Illuminate\Support\Facades\Log::info('Typo check is active, calling handleTypoCheck');
             if ($this->handleTypoCheck($lineEventsRequestData, $userMessage, $checkUserId, $channel)) {
                 return;
             }
@@ -402,7 +403,7 @@ class CommandService
                     $senderName = 'Someone';
                     if ($checkUserId) {
                         $sender = $this->findOrCreateUser($checkUserId, $channel);
-                        if ($sender && !empty($sender->name)) {
+                        if ($sender && ! empty($sender->name)) {
                             $senderName = $sender->name;
                         }
                     }
@@ -433,31 +434,28 @@ class CommandService
 
                     if (count($history) >= $nextTriggerCount) {
                         $customPrompt = TypoListenGroupModel::getAiPrompt($channel);
-                        \Illuminate\Support\Facades\Log::info("AI Chat triggered for channel {$channel} at count " . count($history) . " (trigger threshold: {$nextTriggerCount}).");
+                        \Illuminate\Support\Facades\Log::info("AI Chat triggered for channel {$channel} at count ".count($history)." (trigger threshold: {$nextTriggerCount}).");
 
-                        // 將快取中的歷史訊息格式化為字串陣列傳送給 Gemini
-                        $historyForGemini = array_map(function ($item) {
-                            return "{$item['user_name']}: {$item['text']}";
-                        }, $history);
+                        // 將快取中的歷史訊息格式化為帶有 [ID: 數字] 標記的字串陣列傳送給 Gemini
+                        $historyForGemini = [];
+                        foreach ($history as $index => $item) {
+                            $historyForGemini[] = "[ID: {$index}] {$item['user_name']}: {$item['text']}";
+                        }
 
                         $geminiService = new GeminiService;
                         $result = $geminiService->chat($historyForGemini, $heroName, $customPrompt);
 
-                        if ($result && !empty($result['is_interesting']) && !empty($result['reply'])) {
+                        if ($result && ! empty($result['is_interesting']) && ! empty($result['reply'])) {
                             $reply = $result['reply'];
-                            $replyToUser = $result['reply_to_user'];
+                            $replyToIndex = isset($result['reply_to_index']) ? (int) $result['reply_to_index'] : -1;
                             $quoteToken = null;
 
-                            // 如果 AI 判定有想要回應的人，則尋找對應的 quote_token
-                            if (!empty($replyToUser)) {
-                                $targetNameClean = trim(mb_strtolower($replyToUser));
-                                for ($i = count($history) - 1; $i >= 0; $i--) {
-                                    $histNameClean = trim(mb_strtolower($history[$i]['user_name']));
-                                    if ($histNameClean === $targetNameClean) {
-                                        $quoteToken = $history[$i]['quote_token'];
-                                        break;
-                                    }
-                                }
+                            // 如果 AI 判定有想要回應的特定訊息 ID，則取得對應的 quote_token
+                            if ($replyToIndex >= 0 && $replyToIndex < count($history)) {
+                                $quoteToken = $history[$replyToIndex]['quote_token'] ?? null;
+                                \Illuminate\Support\Facades\Log::info("AI Chat reply_to_index match found: ID={$replyToIndex}, speaker={$history[$replyToIndex]['user_name']}, text={$history[$replyToIndex]['text']}, quoteToken=".($quoteToken ? 'yes' : 'no'));
+                            } else {
+                                \Illuminate\Support\Facades\Log::info('AI Chat reply_to_index is -1 or invalid, no message quoted.');
                             }
 
                             // 發送訊息（如果有 quoteToken 則進行引用，否則直接傳出）
@@ -596,6 +594,7 @@ class CommandService
                 '嗶嗶嗶~ 有錯字！',
                 $typoResult['random_reply']
             );
+
             return true;
         }
 
