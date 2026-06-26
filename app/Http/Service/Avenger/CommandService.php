@@ -394,8 +394,10 @@ class CommandService
             default:
                 $isAiChatEnabled = config('services.gemini.ai_chat_enabled', true);
                 $isGroupEnabled = TypoListenGroupModel::isTypoCheckEnabled($channel);
+                \Illuminate\Support\Facades\Log::info("AI Chat Check: channel={$channel}, isAiChatEnabled=".($isAiChatEnabled?'true':'false').", isGroupEnabled=".($isGroupEnabled?'true':'false').", command={$command}");
                 if ($isAiChatEnabled && $isGroupEnabled) {
                     $heroName = $this->getHeroName($channel);
+                    \Illuminate\Support\Facades\Log::info("AI Chat Hero Name: " . ($heroName ?? 'null'));
                     if (empty($heroName)) {
                         break;
                     }
@@ -442,7 +444,7 @@ class CommandService
                     // 取得或產生下次觸發門檻
                     $triggerKey = "chat_trigger_count_{$channel}";
                     $nextTriggerCount = Cache::get($triggerKey);
-                    if ($nextTriggerCount === null) {
+                    if ($nextTriggerCount === null || $nextTriggerCount > $maxLimit) {
                         $nextTriggerCount = rand(1, $maxLimit);
                         Cache::put($triggerKey, $nextTriggerCount, 86400);
                     }
