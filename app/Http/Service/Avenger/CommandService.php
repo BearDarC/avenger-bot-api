@@ -448,7 +448,10 @@ class CommandService
                     if ($nextTriggerCount === null || $nextTriggerCount > $maxLimit) {
                         $nextTriggerCount = rand(1, $maxLimit);
                         Cache::put($triggerKey, $nextTriggerCount, 86400);
+                        \Illuminate\Support\Facades\Log::info("AI Chat Threshold Generated: channel={$channel}, new threshold={$nextTriggerCount}");
                     }
+                    
+                    \Illuminate\Support\Facades\Log::info("AI Chat Progress: channel={$channel}, current count=" . count($history) . ", target threshold={$nextTriggerCount}");
 
                     if (count($history) >= $nextTriggerCount) {
                         $customPrompt = TypoListenGroupModel::getAiPrompt($channel);
