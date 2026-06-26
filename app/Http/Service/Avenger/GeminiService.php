@@ -66,8 +66,6 @@ class GeminiService
 
             $systemInstruction .= "【核心原則】：\n" . implode("\n", $coreRules);
 
-            Log::info("Gemini chat: Sending history: \n" . $historyString);
-
             $response = $this->client->post($url, [
                 'headers' => [
                     'Content-Type' => 'application/json',

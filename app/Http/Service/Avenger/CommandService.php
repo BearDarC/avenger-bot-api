@@ -197,9 +197,7 @@ class CommandService
 
         // 檢查這個群組/頻道是否有在資料庫中被啟用錯字檢查，且使用者不在排除名單內
         $isTypoCheckEnabled = TypoListenGroupModel::isTypoCheckEnabled($channel);
-        \Illuminate\Support\Facades\Log::info("Typo check check: channel={$channel}, checkUserId={$checkUserId}, isEnabled=".($isTypoCheckEnabled ? 'true' : 'false').', isExcluded='.($isExcluded ? 'true' : 'false'));
         if ($isTypoCheckEnabled && $checkUserId && ! $isExcluded) {
-            \Illuminate\Support\Facades\Log::info('Typo check is active, calling handleTypoCheck');
             if ($this->handleTypoCheck($lineEventsRequestData, $userMessage, $checkUserId, $channel)) {
                 return;
             }
@@ -394,11 +392,9 @@ class CommandService
             default:
                 $isAiChatEnabled = config('services.gemini.ai_chat_enabled', true);
                 $isGroupEnabled = TypoListenGroupModel::isTypoCheckEnabled($channel);
-                \Illuminate\Support\Facades\Log::info("AI Chat Check: channel={$channel}, isAiChatEnabled=".($isAiChatEnabled?'true':'false').", isGroupEnabled=".($isGroupEnabled?'true':'false').", command={$command}");
                 if ($isAiChatEnabled && $isGroupEnabled) {
                     $heroName = $this->getHeroName($channel);
                     $customPrompt = TypoListenGroupModel::getAiPrompt($channel);
-                    \Illuminate\Support\Facades\Log::info("AI Chat Hero Name: " . ($heroName ?? 'null') . ", Custom Prompt: " . (empty($customPrompt) ? 'empty' : 'exists'));
                     if (empty($heroName) && empty($customPrompt)) {
                         break;
                     }
@@ -451,7 +447,8 @@ class CommandService
                         \Illuminate\Support\Facades\Log::info("AI Chat Threshold Generated: channel={$channel}, new threshold={$nextTriggerCount}");
                     }
                     
-                    \Illuminate\Support\Facades\Log::info("AI Chat Progress: channel={$channel}, current count=" . count($history) . ", target threshold={$nextTriggerCount}");
+                    $currentCount = count($history);
+                    \Illuminate\Support\Facades\Log::info("AI Chat Progress: ({$currentCount} / {$nextTriggerCount})");
 
                     if (count($history) >= $nextTriggerCount) {
                         $customPrompt = TypoListenGroupModel::getAiPrompt($channel);
