@@ -35,7 +35,7 @@ class GeminiService
             return null;
         }
 
-        if (empty($heroName)) {
+        if (empty($heroName) && empty($customPrompt)) {
             return null;
         }
 

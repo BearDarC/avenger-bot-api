@@ -397,8 +397,9 @@ class CommandService
                 \Illuminate\Support\Facades\Log::info("AI Chat Check: channel={$channel}, isAiChatEnabled=".($isAiChatEnabled?'true':'false').", isGroupEnabled=".($isGroupEnabled?'true':'false').", command={$command}");
                 if ($isAiChatEnabled && $isGroupEnabled) {
                     $heroName = $this->getHeroName($channel);
-                    \Illuminate\Support\Facades\Log::info("AI Chat Hero Name: " . ($heroName ?? 'null'));
-                    if (empty($heroName)) {
+                    $customPrompt = TypoListenGroupModel::getAiPrompt($channel);
+                    \Illuminate\Support\Facades\Log::info("AI Chat Hero Name: " . ($heroName ?? 'null') . ", Custom Prompt: " . (empty($customPrompt) ? 'empty' : 'exists'));
+                    if (empty($heroName) && empty($customPrompt)) {
                         break;
                     }
 
