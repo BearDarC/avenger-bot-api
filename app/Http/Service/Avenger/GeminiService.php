@@ -11,10 +11,13 @@ class GeminiService
 
     private ?string $apiKey;
 
+    private string $model;
+
     public function __construct()
     {
         $this->client = new Client;
         $this->apiKey = config('services.gemini.api_key');
+        $this->model = config('services.gemini.model', 'gemini-3.5-flash');
     }
 
 
@@ -40,7 +43,7 @@ class GeminiService
         }
 
         try {
-            $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key='.$this->apiKey;
+            $url = "https://generativelanguage.googleapis.com/v1beta/models/{$this->model}:generateContent?key=".$this->apiKey;
 
             // 直接將 user 的陣列結構轉為 JSON 傳給 AI，讓 AI、Log、快取的結構保持完全一致
             $historyString = json_encode($history, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);

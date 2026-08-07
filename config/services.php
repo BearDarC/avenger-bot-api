@@ -33,6 +33,7 @@ return [
 
     'gemini' => [
         'api_key' => env('GEMINI_API_KEY'),
+        'model' => env('GEMINI_MODEL', 'gemini-3.5-flash'),
         'typo_check_enabled' => env('GEMINI_TYPO_CHECK_ENABLED', true),
         'ai_chat_enabled' => env('GEMINI_AI_CHAT_ENABLED', true),
         'chat_max_limit' => env('GEMINI_CHAT_MAX_LIMIT', 10),
