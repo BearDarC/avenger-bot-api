@@ -8,8 +8,8 @@ COPY . .
 # 最佳化自動載入
 RUN composer dump-autoload --optimize
 
-# 第二階段：最終的 PHP 8.0 執行環境
-FROM php:8.0-apache
+# 第二階段：最終的 PHP 8.4 執行環境
+FROM php:8.4.27-apache
 WORKDIR /var/www/html
 
 # 安裝系統必備套件與 PHP 擴充 (包含 MySQL, Redis, GMP, PCNTL 等)，並加裝 supervisor

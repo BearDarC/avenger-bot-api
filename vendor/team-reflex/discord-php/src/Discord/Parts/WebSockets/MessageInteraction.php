@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * This file is a part of the DiscordPHP project.
  *
- * Copyright (c) 2015-present David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2015-2022 David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2020-present Valithor Obsidion <valithor@discordphp.org>
  *
  * This file is subject to the MIT license that is bundled
  * with this source code in the LICENSE.md file.
@@ -12,24 +15,31 @@
 namespace Discord\Parts\WebSockets;
 
 use Discord\Parts\Part;
-use Discord\Parts\User\Member;
+use Discord\Parts\Guild\Guild;
+use Discord\Parts\Guild\Member\Member;
 use Discord\Parts\User\User;
 
 /**
- * Sent on the message object when the message is a response to an Interaction without an existing message.
+ * Sent on the message object when the message is a response to an Interaction
+ * without an existing message.
  *
- * @see https://discord.com/developers/docs/interactions/receiving-and-responding#message-interaction-object
+ * @link https://docs.discord.com/developers/interactions/receiving-and-responding#message-interaction-object
+ *
+ * @since 7.1.0
  *
  * @property string      $id     ID of the interaction.
  * @property int         $type   Type of interaction.
  * @property string      $name   Name of the application command, including subcommands and subcommand groups.
  * @property User        $user   User who invoked the interaction.
  * @property Member|null $member Partial Member who invoked the interaction.
+ *
+ * @property      string|null $guild_id
+ * @property-read Guild|null  $guild    The guild the interaction was invoked in, if cached.
  */
 class MessageInteraction extends Part
 {
     /**
-     * @inheritdoc
+     * @inheritDoc
      */
     protected $fillable = [
         'id',
@@ -38,14 +48,26 @@ class MessageInteraction extends Part
         'user',
         'member',
 
-        // internal
+        // @internal
         'guild_id',
     ];
 
     /**
-     * @inheritdoc
+     * @inheritDoc
      */
     protected $hidden = ['guild_id'];
+
+    /**
+     * Returns the interaction's guild from cache, if available.
+     *
+     * @since 10.68.0
+     */
+    protected function getGuildAttribute(): ?Guild
+    {
+        $guildId = $this->attributes['guild_id'] ?? null;
+
+        return $guildId === null ? null : $this->discord->guilds->get('id', $guildId);
+    }
 
     /**
      * Returns the user who invoked the interaction.
@@ -58,7 +80,7 @@ class MessageInteraction extends Part
             return $user;
         }
 
-        return $this->factory->create(User::class, $this->attributes['user'], true);
+        return $this->attributePartHelper('user', User::class);
     }
 
     /**
@@ -68,16 +90,14 @@ class MessageInteraction extends Part
      */
     protected function getMemberAttribute(): ?Member
     {
-        if ($this->guild_id) {
+        if (isset($this->guild_id)) {
             if ($guild = $this->discord->guilds->get('id', $this->guild_id)) {
-                if ($member = $guild->members->get('id', $this->user->id)) {
+                if ($member = $guild->members->get('id', $this->attributes['member']->id ?? $this->user->id)) {
                     return $member;
                 }
             }
 
-            if (isset($this->attributes['member'])) {
-                return $this->factory->part(Member::class, (array) $this->attributes['member'] + ['guild_id' => $this->guild_id], true);
-            }
+            return $this->attributePartHelper('member', Member::class, ['guild_id' => $this->guild_id]);
         }
 
         return null;

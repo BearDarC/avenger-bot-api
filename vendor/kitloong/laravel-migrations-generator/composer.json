@@ -1,4 +1,5 @@
 {
+    "$schema": "https://getcomposer.org/schema.json",
     "name": "kitloong/laravel-migrations-generator",
     "description": "Generates Laravel Migrations from an existing database",
     "keywords": [
@@ -17,21 +18,20 @@
         }
     ],
     "require": {
-        "php": ">=7.1.3",
-        "illuminate/support": "^5.6|^6.0|^7.0|^8.0|^9.0|^10.0",
-        "doctrine/dbal": "^2.4|^3.0",
-        "myclabs/php-enum": "^1.6|^1.7|^1.8",
+        "php": "^8.2",
+        "illuminate/support": "^11.0|^12.0|^13.0",
         "ext-pdo": "*"
     },
     "require-dev": {
-        "orchestra/testbench": "^3.6|^4.0|^5.0|^6.0|^7.0|^8.0",
-        "squizlabs/php_codesniffer": "^3.5",
+        "barryvdh/laravel-ide-helper": "^3.0",
+        "friendsofphp/php-cs-fixer": "^3.1",
+        "larastan/larastan": "^2.0|^3.0",
         "mockery/mockery": "^1.0",
-        "friendsofphp/php-cs-fixer": "^2.19.0|^3.1",
-        "larastan/larastan": "^0.4|^0.5|^0.6|^0.7|^1.0|^2.0",
+        "orchestra/testbench": "^9.0|^10.0|^11.0",
         "phpmd/phpmd": "^2.10",
-        "barryvdh/laravel-ide-helper": "^2.5",
-        "slevomat/coding-standard": "^6.0|^7.0|^8.5"
+        "phpstan/phpstan-mockery": "^1.0|^2.0",
+        "slevomat/coding-standard": "^8.0",
+        "squizlabs/php_codesniffer": "^3.5"
     },
     "autoload": {
         "psr-4": {
@@ -54,7 +54,7 @@
     "prefer-stable": true,
     "scripts": {
         "action-env-setup": [
-            "@php -r \"file_exists('.env') || copy('.env.action', '.env');\""
+            "@php -r \"file_exists('phpunit.xml') || copy('phpunit-action.xml', 'phpunit.xml');\""
         ],
         "phpcs": [
             "phpcs"
@@ -67,6 +67,7 @@
         ]
     },
     "config": {
+        "sort-packages": true,
         "allow-plugins": {
             "dealerdirect/phpcodesniffer-composer-installer": true
         }

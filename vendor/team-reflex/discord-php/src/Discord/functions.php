@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * This file is a part of the DiscordPHP project.
  *
- * Copyright (c) 2015-present David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2015-2022 David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2020-present Valithor Obsidion <valithor@discordphp.org>
  *
  * This file is subject to the MIT license that is bundled
  * with this source code in the LICENSE.md file.
@@ -12,28 +15,35 @@
 namespace Discord;
 
 use ArrayIterator;
-use Discord\Helpers\Deferred;
 use Discord\Parts\Channel\Channel;
-use Discord\Parts\Channel\Message;
-use Discord\Parts\Guild\Role;
+use Discord\Parts\Channel\Message\Message;
+use Discord\Parts\Guild\Role\Role;
 use Discord\Parts\Part;
-use Discord\Parts\User\Member;
+use Discord\Parts\Channel\Thread\Thread;
+use Discord\Parts\Guild\Member\Member;
 use Discord\Parts\User\User;
+use React\EventLoop\Loop;
 use React\EventLoop\LoopInterface;
-use React\Promise\ExtendedPromiseInterface;
+use React\Promise\Deferred;
+use React\Promise\Promise;
+use React\Promise\PromiseInterface;
 use Symfony\Component\OptionsResolver\Options;
+
+use function React\Promise\resolve;
 
 /**
  * The HTML Color Table.
  *
- * @array HTML Color Table.
+ * @var array HTML Color Table.
+ *
+ * @since 5.0.12
  */
 const COLORTABLE = [
     'indianred' => 0xcd5c5c, 'lightcoral' => 0xf08080, 'salmon' => 0xfa8072, 'darksalmon' => 0xe9967a,
     'lightsalmon' => 0xffa07a, 'crimson' => 0xdc143c, 'red' => 0xff0000, 'firebrick' => 0xb22222,
     'darkred' => 0x8b0000, 'pink' => 0xffc0cb, 'lightpink' => 0xffb6c1, 'hotpink' => 0xff69b4,
     'deeppink' => 0xff1493, 'mediumvioletred' => 0xc71585, 'palevioletred' => 0xdb7093,
-    'lightsalmon' => 0xffa07a, 'coral' => 0xff7f50, 'tomato' => 0xff6347, 'orangered' => 0xff4500,
+    'coral' => 0xff7f50, 'tomato' => 0xff6347, 'orangered' => 0xff4500,
     'darkorange' => 0xff8c00, 'orange' => 0xffa500, 'gold' => 0xffd700, 'yellow' => 0xffff00,
     'lightyellow' => 0xffffe0, 'lemonchiffon' => 0xfffacd, 'lightgoldenrodyellow' => 0xfafad2,
     'papayawhip' => 0xffefd5, 'moccasin' => 0xffe4b5, 'peachpuff' => 0xffdab9, 'palegoldenrod' => 0xeee8aa,
@@ -53,7 +63,7 @@ const COLORTABLE = [
     'darkturquoise' => 0x00ced1, 'cadetblue' => 0x5f9ea0, 'steelblue' => 0x4682b4, 'lightsteelblue' => 0xb0c4de,
     'powderblue' => 0xb0e0e6, 'lightblue' => 0xadd8e6, 'skyblue' => 0x87ceeb, 'lightskyblue' => 0x87cefa,
     'deepskyblue' => 0x00bfff, 'dodgerblue' => 0x1e90ff, 'cornflowerblue' => 0x6495ed,
-    'mediumslateblue' => 0x7b68ee, 'royalblue' => 0x4169e1, 'blue' => 0x0000ff, 'mediumblue' => 0x0000cd,
+    'royalblue' => 0x4169e1, 'blue' => 0x0000ff, 'mediumblue' => 0x0000cd,
     'darkblue' => 0x00008b, 'navy' => 0x000080, 'midnightblue' => 0x191970, 'cornsilk' => 0xfff8dc,
     'blanchedalmond' => 0xffebcd, 'bisque' => 0xffe4c4, 'navajowhite' => 0xffdead, 'wheat' => 0xf5deb3,
     'burlywood' => 0xdeb887, 'tan' => 0xd2b48c, 'rosybrown' => 0xbc8f8f, 'sandybrown' => 0xf4a460,
@@ -75,18 +85,17 @@ const COLORTABLE = [
  * @param Message     $message The message to check.
  *
  * @return bool Whether the part was mentioned.
+ *
+ * @since 4.0.0
  */
-function mentioned($part, Message $message): bool
+function mentioned(Part|string $part, Message $message): bool
 {
-    if ($part instanceof User || $part instanceof Member) {
-        return $message->mentions->has($part->id);
-    } elseif ($part instanceof Role) {
-        return $message->mention_roles->has($part->id);
-    } elseif ($part instanceof Channel) {
-        return strpos($message->content, "<#{$part->id}>") !== false;
-    }
-
-    return strpos($message->content, $part) !== false;
+    return match (true) {
+        $part instanceof User, $part instanceof Member => $message->mentions->has($part->id),
+        $part instanceof Role => $message->mention_roles->has($part->id),
+        $part instanceof Channel || $part instanceof Thread => str_contains($message->content, "<#{$part->id}>"),
+        default => false,
+    };
 }
 
 /**
@@ -95,18 +104,19 @@ function mentioned($part, Message $message): bool
  * @param int|string $color The color's int, hexcode or htmlname.
  *
  * @return int color
+ *
+ * @since 5.0.12
  */
-function getColor($color = 0): int
+function getColor(int|string $color = 0): int
 {
-    if (is_integer($color)) {
+    if (is_int($color)) {
         return $color;
     }
 
     if (preg_match('/^([a-z]+)$/ui', $color, $match)) {
         $colorName = strtolower($match[1]);
-        if (isset(COLORTABLE[$colorName])) {
-            return COLORTABLE[$colorName];
-        }
+
+        return COLORTABLE[$colorName] ?? 0;
     }
 
     if (preg_match('/^(#|0x|)([0-9a-f]{6})$/ui', $color, $match)) {
@@ -123,16 +133,12 @@ function getColor($color = 0): int
  * @param array  $matches Array containing one or more phrases to match.
  *
  * @return bool
+ *
+ * @since 5.0.12
  */
 function contains(string $string, array $matches): bool
 {
-    foreach ($matches as $match) {
-        if (strpos($string, $match) !== false) {
-            return true;
-        }
-    }
-
-    return false;
+    return array_reduce($matches, fn ($carry, $match) => $carry || str_contains($string, $match), false);
 }
 
 /**
@@ -141,17 +147,12 @@ function contains(string $string, array $matches): bool
  * @param string $string The string to convert.
  *
  * @return string
+ *
+ * @since 5.0.12
  */
 function studly(string $string): string
 {
-    $ret = '';
-    preg_match_all('/([a-z0-9]+)/ui', $string, $matches);
-
-    foreach ($matches[0] as $match) {
-        $ret .= ucfirst(strtolower($match));
-    }
-
-    return $ret;
+    return implode('', array_map('ucfirst', array_map('strtolower', preg_split('/[^a-z0-9]+/i', $string))));
 }
 
 /**
@@ -160,15 +161,14 @@ function studly(string $string): string
  * @param string $str
  *
  * @return int
+ *
+ * @since 5.0.12
  */
-function poly_strlen($str)
+function poly_strlen(string $str, ?string $encoding = null): int
 {
-    // If mbstring is installed, use it.
-    if (function_exists('mb_strlen')) {
-        return mb_strlen($str);
-    }
-
-    return strlen($str);
+    return function_exists('mb_strlen')
+        ? mb_strlen($str, $encoding)
+        : strlen($str);
 }
 
 /**
@@ -177,6 +177,8 @@ function poly_strlen($str)
  * @param string $filepath
  *
  * @return string
+ *
+ * @since 5.1.0
  */
 function imageToBase64(string $filepath): string
 {
@@ -185,7 +187,7 @@ function imageToBase64(string $filepath): string
     }
 
     $mimetype = \mime_content_type($filepath);
-    $allowed = ['image/jpeg', 'image/png', 'image/gif'];
+    static $allowed = ['image/jpeg', 'image/png', 'image/gif'];
 
     if (! in_array($mimetype, $allowed)) {
         throw new \InvalidArgumentException('The given filepath is not one of jpeg, png or gif.');
@@ -197,17 +199,18 @@ function imageToBase64(string $filepath): string
 }
 
 /**
- * Takes a snowflake and calculates the time that the snowflake
- * was generated.
+ * Takes a snowflake and calculates the time that the snowflake was generated.
  *
  * @param string|float $snowflake
  *
- * @return float
+ * @return ?float
+ *
+ * @since 5.1.1
  */
 function getSnowflakeTimestamp(string $snowflake)
 {
     if (\PHP_INT_SIZE === 4) { //x86
-        $binary = \str_pad(\base_convert($snowflake, 10, 2), 64, 0, \STR_PAD_LEFT);
+        $binary = \str_pad(\base_convert($snowflake, 10, 2), 64, '0', \STR_PAD_LEFT);
         $time = \base_convert(\substr($binary, 0, 42), 2, 10);
         $timestamp = (float) ((((int) \substr($time, 0, -3)) + 1420070400).'.'.\substr($time, -3));
         $workerID = (int) \base_convert(\substr($binary, 42, 5), 2, 10);
@@ -230,23 +233,21 @@ function getSnowflakeTimestamp(string $snowflake)
 
 /**
  * For use with the Symfony options resolver.
- * For an option that takes a snowflake or part,
- * returns the snowflake or the value of `id_field`
- * on the part.
+ * For an option that takes a snowflake or part, returns the snowflake or the value of `id_field` on the part.
  *
  * @param string $id_field
  *
+ * @return \Closure
+ *
+ * @since 6.0.0
+ *
  * @internal
  */
-function normalizePartId($id_field = 'id')
+function normalizePartId(string $id_field = 'id'): \Closure
 {
-    return static function (Options $options, $part) use ($id_field) {
-        if ($part instanceof Part) {
-            return $part->{$id_field};
-        }
-
-        return $part;
-    };
+    return static fn (Options $options, $part) => $part instanceof Part
+        ? $part->{$id_field}
+        : $part;
 }
 
 /**
@@ -254,9 +255,11 @@ function normalizePartId($id_field = 'id')
  * _Italics_, **Bold**, __Underline__, ~~Strikethrough~~, ||spoiler||
  * `Code`, ```Code block```, > Quotes, >>> Block quotes
  * #Channel @User
- * A backslash will be added before the each formatting symbol.
+ * A backslash will be added before each formatting symbol.
  *
  * @return string the escaped string unformatted as plain text
+ *
+ * @since 6.0.2
  */
 function escapeMarkdown(string $text): string
 {
@@ -266,22 +269,36 @@ function escapeMarkdown(string $text): string
 /**
  * Run a deferred search in array.
  *
- * @param array|object  $array     Traversable, use $collection->getIterator() if searching in Collection
- * @param callable      $callback  The filter function to run
- * @param LoopInterface $loop      Loop interface, use $discord->getLoop()
- * @param callable      $canceller The function to cancel the search
+ * @param array|object   $array    Traversable, use $collection->getIterator() if searching in Collection
+ * @param callable       $callback The filter function to run
+ * @param ?LoopInterface $loop     Loop interface, use $discord->getLoop()
  *
- * @return ExtendedPromiseInterface
+ * @return Promise
+ *
+ * @since 10.0.0 Handle `$canceller` internally, use `cancel()` from the returned promise.
+ * @since 7.1.0
  */
-function deferFind($array, callable $callback, $loop, ?callable $canceller = null): ExtendedPromiseInterface
+function deferFind($array, callable $callback, $loop = null): PromiseInterface
 {
-    $deferred = new Deferred($canceller);
+    $cancelled = false;
+    $deferred = new Deferred(function () use (&$cancelled) {
+        $cancelled = true;
+    });
     $iterator = new ArrayIterator($array);
 
-    $loop->addPeriodicTimer(0.001, function ($timer) use ($loop, $deferred, $iterator, $callback) {
+    $loop ??= Loop::get();
+
+    $loop->addPeriodicTimer(0.001, function ($timer) use ($loop, $deferred, $iterator, $callback, &$cancelled) {
+        if ($cancelled) {
+            $loop->cancelTimer($timer);
+            $deferred->reject(new \RuntimeException('deferFind() cancelled'));
+
+            return;
+        }
+
         if (! $iterator->valid()) {
             $loop->cancelTimer($timer);
-            $deferred->reject();
+            $deferred->resolve(null);
 
             return;
         }
@@ -299,3 +316,188 @@ function deferFind($array, callable $callback, $loop, ?callable $canceller = nul
 
     return $deferred->promise();
 }
+
+/**
+ * Attempts to return a resolved value from a synchronous promise.
+ * Like await() but only for resolvable blocking promise without touching the loop.
+ *
+ * @param PromiseInterface $promiseInterface The synchronous promise.
+ *
+ * @return mixed null if failed to return.
+ *
+ * @see \React\Async\await() for asynchronous promise.
+ *
+ * @since 10.0.0
+ */
+function nowait(PromiseInterface $promiseInterface)
+{
+    $resolved = null;
+
+    $promiseInterface->then(static function ($value) use (&$resolved) {
+        return $resolved = $value;
+    });
+
+    return $resolved;
+}
+
+/**
+ * Converts a generator to a promise, allowing for easier asynchronous code.
+ *
+ * @param \Generator $generator The generator to convert.
+ *
+ * @return PromiseInterface A promise that resolves when the generator is complete.
+ *
+ * @since 10.49.0
+ */
+function promiseFromGenerator(\Generator $generator): PromiseInterface
+{
+    return new Promise(function ($resolve, $reject) use ($generator) {
+        promiseFromGeneratorStep($generator, false, null, $resolve, $reject);
+    });
+}
+
+/**
+ * Internal step handler for generator -> promise conversion.
+ *
+ * @internal
+ */
+function promiseFromGeneratorStep(\Generator $generator, bool $started, $send, $resolve, $reject): void
+{
+    try {
+        if (! $started) {
+            // Only attempt to start the generator once
+            $generator->rewind();
+            $started = true;
+        } else {
+            $generator->send($send);
+        }
+    } catch (\Throwable $e) {
+        $reject($e);
+
+        return;
+    }
+
+    if (! $generator->valid()) {
+        try {
+            $resolve(method_exists($generator, 'getReturn') ? $generator->getReturn() : null);
+        } catch (\Throwable $e) {
+            $reject($e);
+        }
+
+        return;
+    }
+
+    try {
+        $yielded = $generator->current();
+    } catch (\Throwable $e) {
+        $reject($e);
+
+        return;
+    }
+
+    $promise = $yielded instanceof PromiseInterface
+        ? $yielded
+        : resolve($yielded);
+
+    $promise->then(
+        function ($v) use ($generator, $resolve, $reject) {
+            promiseFromGeneratorStep($generator, true, $v, $resolve, $reject);
+        },
+        $reject
+    );
+}
+
+/**
+ * File namespaces that were changed in new versions are aliased.
+ */
+class_alias(\Discord\Repository\Channel\StageInstanceRepository::class, '\Discord\Repository\Guild\StageInstanceRepository'); // @since 10.0.0
+class_alias(\Discord\Parts\Application\Command\CommandPermissions::class, '\Discord\Parts\Interactions\Command\Overwrite'); // @since 10.0.0
+class_alias(\Discord\Repository\Guild\CommandPermissionsRepository::class, '\Discord\Repository\Guild\OverwriteRepository'); // @since 10.0.0
+
+// Parts moved to follow the API routes they come from (#943): messages, their attachments, reactions and embeds.
+class_alias(\Discord\Parts\Channel\Message\Attachment::class, '\Discord\Parts\Channel\Attachment'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Message::class, '\Discord\Parts\Channel\Message'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Reaction::class, '\Discord\Parts\Channel\Reaction'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\ReactionCountDetails::class, '\Discord\Parts\Channel\ReactionCountDetails'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Embed\Author::class, '\Discord\Parts\Embed\Author'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Embed\Embed::class, '\Discord\Parts\Embed\Embed'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Embed\EmbedArticle::class, '\Discord\Parts\Embed\EmbedArticle'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Embed\EmbedGifv::class, '\Discord\Parts\Embed\EmbedGifv'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Embed\EmbedImage::class, '\Discord\Parts\Embed\EmbedImage'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Embed\EmbedLink::class, '\Discord\Parts\Embed\EmbedLink'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Embed\EmbedPollResult::class, '\Discord\Parts\Embed\EmbedPollResult'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Embed\EmbedRich::class, '\Discord\Parts\Embed\EmbedRich'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Embed\EmbedVideo::class, '\Discord\Parts\Embed\EmbedVideo'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Embed\Field::class, '\Discord\Parts\Embed\Field'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Embed\Footer::class, '\Discord\Parts\Embed\Footer'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Embed\Image::class, '\Discord\Parts\Embed\Image'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Embed\Provider::class, '\Discord\Parts\Embed\Provider'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Embed\Thumbnail::class, '\Discord\Parts\Embed\Thumbnail'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Embed\Video::class, '\Discord\Parts\Embed\Video'); // @since 10.65.0
+
+// Parts moved to follow the API routes they come from (#943), in a second round: polls, threads, invites, webhooks,
+// stage instances, and guild and application sub-resources.
+class_alias(\Discord\Parts\Channel\Thread\AnnouncementThread::class, '\Discord\Parts\Channel\AnnouncementThread'); // @since 10.65.0
+class_alias(\Discord\Parts\Invite\Invite::class, '\Discord\Parts\Channel\Invite'); // @since 10.65.0
+class_alias(\Discord\Parts\Invite\InviteJobStatus::class, '\Discord\Parts\Channel\InviteJobStatus'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Poll\Poll::class, '\Discord\Parts\Channel\Poll'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Poll\PollCreateRequest::class, '\Discord\Parts\Channel\Poll\Poll'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Poll\PollAnswer::class, '\Discord\Parts\Channel\Poll\PollAnswer'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Poll\PollAnswerCount::class, '\Discord\Parts\Channel\Poll\PollAnswerCount'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Poll\PollCreateRequest::class, '\Discord\Parts\Channel\Poll\PollCreateRequest'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Poll\PollMedia::class, '\Discord\Parts\Channel\Poll\PollMedia'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Message\Poll\PollResults::class, '\Discord\Parts\Channel\Poll\PollResults'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Thread\PrivateThread::class, '\Discord\Parts\Channel\PrivateThread'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Thread\PublicThread::class, '\Discord\Parts\Channel\PublicThread'); // @since 10.65.0
+class_alias(\Discord\Parts\StageInstance\StageInstance::class, '\Discord\Parts\Channel\StageInstance'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Thread\ThreadMetadata::class, '\Discord\Parts\Channel\ThreadMetadata'); // @since 10.65.0
+class_alias(\Discord\Parts\Webhook\Webhook::class, '\Discord\Parts\Channel\Webhook'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\Integration\Account::class, '\Discord\Parts\Guild\Account'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\Role\Colors::class, '\Discord\Parts\Guild\Colors'); // @since 10.65.0
+class_alias(\Discord\Parts\Application\Command\CommandPermissions::class, '\Discord\Parts\Guild\CommandPermissions'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\ScheduledEvent\EntityMetadata::class, '\Discord\Parts\Guild\EntityMetadata'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\JoinRequest\FormFieldResponse::class, '\Discord\Parts\Guild\FormFieldResponse'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\JoinRequest\GuildJoinRequest::class, '\Discord\Parts\Guild\GuildJoinRequest'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\JoinRequest\GuildJoinRequests::class, '\Discord\Parts\Guild\GuildJoinRequests'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\Member\GuildSearch::class, '\Discord\Parts\Guild\GuildSearch'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\Integration\Integration::class, '\Discord\Parts\Guild\Integration'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\JoinRequest\MultipleChoiceFormFieldResponse::class, '\Discord\Parts\Guild\MultipleChoiceFormFieldResponse'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\NewMemberWelcome\NewMemberAction::class, '\Discord\Parts\Guild\NewMemberAction'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\Onboarding\Onboarding::class, '\Discord\Parts\Guild\Onboarding'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\Onboarding\OnboardingPrompt::class, '\Discord\Parts\Guild\OnboardingPrompt'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\Onboarding\OnboardingPromptOption::class, '\Discord\Parts\Guild\OnboardingPromptOption'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\JoinRequest\ParagraphFormFieldResponse::class, '\Discord\Parts\Guild\ParagraphFormFieldResponse'); // @since 10.65.0
+class_alias(\Discord\Parts\Invite\Profile::class, '\Discord\Parts\Guild\Profile'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\ScheduledEvent\RecurrenceRule::class, '\Discord\Parts\Guild\RecurrenceRule'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\NewMemberWelcome\ResourceChannel::class, '\Discord\Parts\Guild\ResourceChannel'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\Role\Role::class, '\Discord\Parts\Guild\Role'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\Role\RoleTags::class, '\Discord\Parts\Guild\RoleTags'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\ScheduledEvent\ScheduledEvent::class, '\Discord\Parts\Guild\ScheduledEvent'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\ScheduledEvent\ScheduledEventException::class, '\Discord\Parts\Guild\ScheduledEventException'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\ScheduledEvent\ScheduledEventUser::class, '\Discord\Parts\Guild\ScheduledEventUser'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\NewMemberWelcome\ServerGuide::class, '\Discord\Parts\Guild\ServerGuide'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\JoinRequest\TermsFormFieldResponse::class, '\Discord\Parts\Guild\TermsFormFieldResponse'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\JoinRequest\TextInputFormFieldResponse::class, '\Discord\Parts\Guild\TextInputFormFieldResponse'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\WelcomeScreen\WelcomeChannel::class, '\Discord\Parts\Guild\WelcomeChannel'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\NewMemberWelcome\WelcomeMessage::class, '\Discord\Parts\Guild\WelcomeMessage'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\WelcomeScreen\WelcomeScreen::class, '\Discord\Parts\Guild\WelcomeScreen'); // @since 10.65.0
+class_alias(\Discord\Parts\Application\Command\Choice::class, '\Discord\Parts\Interactions\Command\Choice'); // @since 10.65.0
+class_alias(\Discord\Parts\Application\Command\Command::class, '\Discord\Parts\Interactions\Command\Command'); // @since 10.65.0
+class_alias(\Discord\Parts\Application\Command\Option::class, '\Discord\Parts\Interactions\Command\Option'); // @since 10.65.0
+class_alias(\Discord\Parts\Application\Command\Permission::class, '\Discord\Parts\Interactions\Command\Permission'); // @since 10.65.0
+class_alias(\Discord\Parts\Application\Entitlement::class, '\Discord\Parts\Monetization\Entitlement'); // @since 10.65.0
+class_alias(\Discord\Parts\Application\SKU::class, '\Discord\Parts\Monetization\SKU'); // @since 10.65.0
+class_alias(\Discord\Parts\SKU\Subscription::class, '\Discord\Parts\Monetization\Subscription'); // @since 10.65.0
+class_alias(\Discord\Parts\Application\ActivityInstance\ActivityInstance::class, '\Discord\Parts\OAuth\ActivityInstance'); // @since 10.65.0
+class_alias(\Discord\Parts\Application\ActivityInstance\ActivityLocation::class, '\Discord\Parts\OAuth\ActivityLocation'); // @since 10.65.0
+class_alias(\Discord\Parts\Application\Application::class, '\Discord\Parts\OAuth\Application'); // @since 10.65.0
+class_alias(\Discord\Parts\Application\Identity\ApplicationIdentity::class, '\Discord\Parts\OAuth\ApplicationIdentity'); // @since 10.65.0
+class_alias(\Discord\Parts\Application\Identity\ApplicationIdentityProfile::class, '\Discord\Parts\OAuth\ApplicationIdentityProfile'); // @since 10.65.0
+class_alias(\Discord\Parts\Application\ApplicationRoleConnectionMetadata::class, '\Discord\Parts\OAuth\ApplicationRoleConnectionMetadata'); // @since 10.65.0
+class_alias(\Discord\Parts\Application\InstallParams::class, '\Discord\Parts\OAuth\InstallParams'); // @since 10.65.0
+class_alias(\Discord\Parts\Application\Team\Team::class, '\Discord\Parts\OAuth\Team'); // @since 10.65.0
+class_alias(\Discord\Parts\Application\Team\TeamMember::class, '\Discord\Parts\OAuth\TeamMember'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Thread\Member::class, '\Discord\Parts\Thread\Member'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Thread\Thread::class, '\Discord\Parts\Thread\Thread'); // @since 10.65.0
+class_alias(\Discord\Parts\Channel\Thread\ThreadSearch::class, '\Discord\Parts\Thread\ThreadSearch'); // @since 10.65.0
+class_alias(\Discord\Parts\Guild\Member\Member::class, '\Discord\Parts\User\Member'); // @since 10.65.0

@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * This file is a part of the DiscordPHP project.
  *
- * Copyright (c) 2015-present David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2015-2022 David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2020-present Valithor Obsidion <valithor@discordphp.org>
  *
  * This file is subject to the MIT license that is bundled
  * with this source code in the LICENSE.md file.
@@ -12,45 +15,50 @@
 namespace Discord\WebSockets\Events;
 
 use Discord\WebSockets\Event;
-use Discord\Helpers\Deferred;
-use Discord\Parts\Interactions\Command\Overwrite;
+use Discord\Parts\Application\Command\CommandPermissions;
+use Discord\Parts\Guild\Guild;
 
 /**
- * @see https://discord.com/developers/docs/topics/gateway#integration-update
+ * @link https://docs.discord.com/developers/events/gateway-events#integration-update
+ *
+ * @since 7.1.0
  */
 class ApplicationCommandPermissionsUpdate extends Event
 {
     /**
-     * @inheritdoc
+     * @inheritDoc
      */
-    public function handle(Deferred &$deferred, $data): void
+    public function handle($data)
     {
-        $overwritePart = $oldOverwrite = null;
+        $commandPermissionsPart = $oldCommandPermissions = null;
 
-        if ($guild = $this->discord->guilds->get('id', $data->guild_id)) {
-            if ($command = $guild->commands->get('id', $data->id)) {
-                // There is only one command permissions object
-                if ($oldOverwrite = $command->overwrites->first()) {
-                    // Swap
-                    $overwritePart = $oldOverwrite;
-                    $oldOverwrite = clone $oldOverwrite;
+        /** @var ?Guild */
+        if ($guild = yield $this->discord->guilds->cacheGet($data->guild_id)) {
+            /** @var ?CommandPermissions */
+            if ($oldCommandPermissions = yield $guild->command_permissions->cacheGet($data->id)) {
+                // Swap
+                $commandPermissionsPart = $oldCommandPermissions;
+                $oldCommandPermissions = clone $oldCommandPermissions;
 
-                    $overwritePart->fill((array) $data);
+                $commandPermissionsPart->fill((array) $data);
+
+                if ($data->id === $data->application_id) {
+                    // Permission synced
+                    yield $guild->command_permissions->cache->delete($oldCommandPermissions->id);
                 }
             }
         }
 
-        if (! $overwritePart) {
-            /** @var Overwrite */
-            $overwritePart = $this->factory->create(Overwrite::class, $data, true);
-            if ($guild && isset($command)) {
-                // There is only one command permissions object
-                $command->overwrites->clear();
-                $command->overwrites->pushItem($overwritePart);
-            }
+        if ($commandPermissionsPart === null) {
+            /** @var CommandPermissions */
+            $commandPermissionsPart = $this->factory->part(CommandPermissions::class, (array) $data, true);
         }
 
-        // TODO: Add documentation
-        $deferred->resolve([$overwritePart, $oldOverwrite]);
+        if (isset($guild) && $commandPermissionsPart) {
+            // Permission set / updated
+            $guild->command_permissions->set($data->id, $commandPermissionsPart);
+        }
+
+        return [$commandPermissionsPart, $oldCommandPermissions];
     }
 }

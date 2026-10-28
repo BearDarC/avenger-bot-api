@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * This file is a part of the DiscordPHP project.
  *
- * Copyright (c) 2015-present David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2015-2022 David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2020-present Valithor Obsidion <valithor@discordphp.org>
  *
  * This file is subject to the MIT license that is bundled
  * with this source code in the LICENSE.md file.
@@ -11,24 +14,34 @@
 
 namespace Discord\WebSockets\Events;
 
-use Discord\Helpers\Deferred;
+use Discord\Builders\ChannelBuilder;
+use Discord\Parts\Channel\Channel;
+use Discord\Parts\Guild\Guild;
+use Discord\Parts\Channel\Thread\Thread;
 use Discord\WebSockets\Event;
 
 /**
- * @see https://discord.com/developers/docs/topics/gateway#thread-delete
+ * @link https://docs.discord.com/developers/events/gateway-events#thread-delete
+ *
+ * @since 7.0.0
  */
 class ThreadDelete extends Event
 {
-    public function handle(Deferred &$deferred, $data)
+    /**
+     * @inheritDoc
+     */
+    public function handle($data)
     {
-        $thread = null;
+        $threadPart = null;
 
-        if ($guild = $this->discord->guilds->get('id', $data->guild_id)) {
-            if ($parent = $guild->channels->get('id', $data->parent_id)) {
-                $thread = $parent->threads->pull($data->id);
+        /** @var ?Guild */
+        if ($guild = yield $this->discord->guilds->cacheGet($data->guild_id)) {
+            /** @var ?Channel */
+            if ($parent = yield $guild->channels->cacheGet($data->parent_id)) {
+                $threadPart = yield $parent->threads->cachePull($data->id);
             }
         }
 
-        $deferred->resolve($thread);
+        return $threadPart ?? $threadPart = $this->factory->part(ChannelBuilder::TYPES[$data->type] ?? Thread::class, (array) $data, true);
     }
 }

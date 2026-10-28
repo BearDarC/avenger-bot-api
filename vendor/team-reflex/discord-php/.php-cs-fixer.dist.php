@@ -3,7 +3,8 @@
 $header = <<<'EOF'
 This file is a part of the DiscordPHP project.
 
-Copyright (c) 2015-present David Cole <david.cole1340@gmail.com>
+Copyright (c) 2015-2022 David Cole <david.cole1340@gmail.com>
+Copyright (c) 2020-present Valithor Obsidion <valithor@discordphp.org>
 
 This file is subject to the MIT license that is bundled
 with this source code in the LICENSE.md file.
@@ -50,7 +51,6 @@ $fixers = [
     'phpdoc_no_package',
     'phpdoc_scalar',
     'phpdoc_summary',
-    'phpdoc_to_comment',
     'phpdoc_trim',
     'phpdoc_var_without_name',
     'no_leading_import_slash',
@@ -98,5 +98,6 @@ return $config
     ->setRules($rules)
     ->setFinder(
         PhpCsFixer\Finder::create()
+            ->exclude('examples')
             ->in(__DIR__)
     );

@@ -1,26 +1,38 @@
 name: Build Docs
 on:
   push:
+    branches: [master]
   release:
     types: [published]
 
 jobs:
   docs:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    concurrency:
+      group: docs-deploy
+      queue: max
     if: github.event_name == 'release' || contains(github.event.head_commit.message, 'build docs')
     steps:
       - name: Checkout
-        uses: actions/checkout@v2
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '7.4'
+          php-version: '8.1'
           extensions: iconv
-          tools: phive
+          tools: composer
       - name: Install phpDocumentor
-        run: phive install phpDocumentor --trust-gpg-keys 67F861C3D889C656,6DA3ACC4991FFAE5
+        run: >-
+          composer create-project discord-php/phpdoc-tool:^1.0 phpdoc-tool
+          --no-interaction --no-progress
+          --repository='{"type":"vcs","url":"https://github.com/discord-php/phpdoc-tool"}'
       - name: Build class reference
-        run: ./tools/phpDocumentor
+        run: php phpdoc-tool/vendor/bin/phpdoc
       - name: Build documentation
         run: |
           cd ./docs
@@ -28,9 +40,9 @@ jobs:
           yarn build
           sudo mv public/* ../build
       - name: Publish docs
-        uses: JamesIves/github-pages-deploy-action@3.7.1
+        uses: JamesIves/github-pages-deploy-action@v4.9.0
         with:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BRANCH: gh-pages
-          FOLDER: build
-          CLEAN: true
+          token: ${{ github.token }}
+          branch: gh-pages
+          folder: build
+          clean: true

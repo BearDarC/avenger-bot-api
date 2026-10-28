@@ -15,7 +15,7 @@ use Discord\Http\DriverInterface;
 use Discord\Http\Request;
 use React\EventLoop\LoopInterface;
 use React\Http\Browser;
-use React\Promise\ExtendedPromiseInterface;
+use React\Promise\PromiseInterface;
 use React\Socket\Connector;
 
 /**
@@ -40,7 +40,7 @@ class React implements DriverInterface
     protected $browser;
 
     /**
-     * Constructs the Guzzle driver.
+     * Constructs the React driver.
      *
      * @param LoopInterface $loop
      * @param array         $options
@@ -54,7 +54,14 @@ class React implements DriverInterface
         $this->browser = $browser->withRejectErrorResponse(false);
     }
 
-    public function runRequest(Request $request): ExtendedPromiseInterface
+    /**
+     * Runs the request using the React HTTP client.
+     *
+     * @param Request $request The request to run.
+     *
+     * @return PromiseInterface
+     */
+    public function runRequest($request): PromiseInterface
     {
         return $this->browser->{$request->getMethod()}(
             $request->getUrl(),

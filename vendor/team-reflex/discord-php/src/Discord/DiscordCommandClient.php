@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * This file is a part of the DiscordPHP project.
  *
- * Copyright (c) 2015-present David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2015-2022 David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2020-present Valithor Obsidion <valithor@discordphp.org>
  *
  * This file is subject to the MIT license that is bundled
  * with this source code in the LICENSE.md file.
@@ -12,11 +15,15 @@
 namespace Discord;
 
 use Discord\CommandClient\Command;
-use Discord\Parts\Embed\Embed;
+use Discord\Parts\Channel\Message\Embed\Embed;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
 /**
- * Provides an easy way to have triggerable commands.
+ * Provides an easy way to have triggerable message based commands.
+ *
+ * @since 4.0.0
+ *
+ * @deprecated 10.49.0 Use 'MessageCommandClient'
  */
 class DiscordCommandClient extends Discord
 {
@@ -57,7 +64,7 @@ class DiscordCommandClient extends Discord
 
         parent::__construct($discordOptions);
 
-        $this->on('ready', function () {
+        $this->on('init', function () {
             $this->commandClientOptions['prefix'] = str_replace('@mention', (string) $this->user, $this->commandClientOptions['prefix']);
             $this->commandClientOptions['name'] = str_replace('<UsernamePlaceholder>', $this->username, $this->commandClientOptions['name']);
 
@@ -70,15 +77,15 @@ class DiscordCommandClient extends Discord
             }
 
             $this->on('message', function ($message) {
-                if ($message->author->id == $this->id) {
+                if ($message->author->id === $this->id) {
                     return;
                 }
 
                 if ($withoutPrefix = $this->checkForPrefix($message->content)) {
-                    $args = str_getcsv($withoutPrefix, ' ');
+                    $args = str_getcsv($withoutPrefix, ' ', '"', '\\');
                     $command = array_shift($args);
 
-                    if ($command !== null && $this->commandClientOptions['caseInsensitiveCommands']) {
+                    if (null !== $command && $this->commandClientOptions['caseInsensitiveCommands']) {
                         $command = strtolower($command);
                     }
 
@@ -94,7 +101,9 @@ class DiscordCommandClient extends Discord
                     $result = $command->handle($message, $args);
 
                     if (is_string($result)) {
-                        $message->reply($result);
+                        $message
+                            ->reply($result)
+                            ->then(null, $this->commandClientOptions['internalRejectedPromiseHandler']);
                     }
                 }
             });
@@ -111,7 +120,7 @@ class DiscordCommandClient extends Discord
                         $commandString = array_shift($args);
                         $newCommand = $command->getCommand($commandString);
 
-                        if (is_null($newCommand)) {
+                        if ($newCommand === null) {
                             return "The command {$commandString} does not exist.";
                         }
 
@@ -119,6 +128,9 @@ class DiscordCommandClient extends Discord
                     }
 
                     $help = $command->getHelp($prefix);
+                    if (empty($help)) {
+                        return;
+                    }
 
                     $embed = new Embed($this);
                     $embed->setAuthor($this->commandClientOptions['name'], $this->client->user->avatar)
@@ -133,7 +145,7 @@ class DiscordCommandClient extends Discord
                     if (! empty($this->aliases)) {
                         $aliasesString = '';
                         foreach ($this->aliases as $alias => $command) {
-                            if ($command != $commandString) {
+                            if ($command !== $commandString) {
                                 continue;
                             }
 
@@ -151,7 +163,9 @@ class DiscordCommandClient extends Discord
                         }
                     }
 
-                    $message->channel->sendEmbed($embed);
+                    $message->channel
+                        ->sendEmbed($embed)
+                        ->then(null, $this->commandClientOptions['internalRejectedPromiseHandler']);
 
                     return;
                 }
@@ -166,6 +180,9 @@ class DiscordCommandClient extends Discord
                 $embedfields = [];
                 foreach ($this->commands as $command) {
                     $help = $command->getHelp($prefix);
+                    if (empty($help)) {
+                        continue;
+                    }
                     $embedfields[] = [
                         'name' => $help['command'],
                         'value' => $help['description'],
@@ -192,7 +209,9 @@ class DiscordCommandClient extends Discord
 
                 $embed->setDescription(substr($this->commandClientOptions['description'].$commandsDescription, 0, 2048));
 
-                $message->channel->sendEmbed($embed);
+                $message->channel
+                    ->sendEmbed($embed)
+                    ->then(null, $this->commandClientOptions['internalRejectedPromiseHandler']);
             }, [
                 'description' => 'Provides a list of commands available.',
                 'usage' => '[command]',
@@ -201,9 +220,9 @@ class DiscordCommandClient extends Discord
     }
 
     /**
-     * Checks for a prefix in the message content, and returns the content
-     * of the message minus the prefix if a prefix was detected. If no prefix
-     * is detected, null is returned.
+     * Checks for a prefix in the message content, and returns the content of
+     * the message minus the prefix if a prefix was detected. If no prefix is
+     * detected, null is returned.
      *
      * @param string $content
      *
@@ -212,8 +231,8 @@ class DiscordCommandClient extends Discord
     protected function checkForPrefix(string $content): ?string
     {
         foreach ($this->commandClientOptions['prefixes'] as $prefix) {
-            if (substr($content, 0, strlen($prefix)) == $prefix) {
-                return substr($content, strlen($prefix));
+            if (substr($content, 0, poly_strlen($prefix)) === $prefix) {
+                return substr($content, poly_strlen($prefix));
             }
         }
 
@@ -223,16 +242,16 @@ class DiscordCommandClient extends Discord
     /**
      * Registers a new command.
      *
-     * @param string           $command  The command name.
-     * @param \Callable|string $callable The function called when the command is executed.
-     * @param array            $options  An array of options.
+     * @param string          $command  The command name.
+     * @param callable|string $callable The function called when the command is executed.
+     * @param array           $options  An array of options.
      *
      * @return Command    The command instance.
      * @throws \Exception
      */
     public function registerCommand(string $command, $callable, array $options = []): Command
     {
-        if ($command !== null && $this->commandClientOptions['caseInsensitiveCommands']) {
+        if (null !== $command && $this->commandClientOptions['caseInsensitiveCommands']) {
             $command = strtolower($command);
         }
         if (array_key_exists($command, $this->commands)) {
@@ -243,7 +262,7 @@ class DiscordCommandClient extends Discord
         $this->commands[$command] = $commandInstance;
 
         foreach ($options['aliases'] as $alias) {
-            if ($alias !== null && $this->commandClientOptions['caseInsensitiveCommands']) {
+            if (null !== $alias && $this->commandClientOptions['caseInsensitiveCommands']) {
                 $alias = strtolower($alias);
             }
             $this->registerAlias($alias, $command);
@@ -317,9 +336,9 @@ class DiscordCommandClient extends Discord
     /**
      * Builds a command and returns it.
      *
-     * @param string           $command  The command name.
-     * @param \Callable|string $callable The function called when the command is executed.
-     * @param array            $options  An array of options.
+     * @param string          $command  The command name.
+     * @param callable|string $callable The function called when the command is executed.
+     * @param array           $options  An array of options.
      *
      * @return Command[]|array[] The command instance and options.
      */
@@ -349,7 +368,8 @@ class DiscordCommandClient extends Discord
             $options['longDescription'],
             $options['usage'],
             $options['cooldown'],
-            $options['cooldownMessage']
+            $options['cooldownMessage'],
+            $options['showHelp']
         );
 
         return [$commandInstance, $options];
@@ -374,6 +394,7 @@ class DiscordCommandClient extends Discord
                 'aliases',
                 'cooldown',
                 'cooldownMessage',
+                'showHelp',
             ])
             ->setDefaults([
                 'description' => 'No description provided.',
@@ -382,6 +403,7 @@ class DiscordCommandClient extends Discord
                 'aliases' => [],
                 'cooldown' => 0,
                 'cooldownMessage' => 'please wait %d second(s) to use this command again.',
+                'showHelp' => true,
             ]);
 
         $options = $resolver->resolve($options);
@@ -412,7 +434,9 @@ class DiscordCommandClient extends Discord
                 'defaultHelpCommand',
                 'discordOptions',
                 'caseInsensitiveCommands',
+                'internalRejectedPromiseHandler',
             ])
+            ->setAllowedTypes('internalRejectedPromiseHandler', ['null', 'callable'])
             ->setDefaults([
                 'prefix' => '@mention ',
                 'prefixes' => [],
@@ -421,6 +445,13 @@ class DiscordCommandClient extends Discord
                 'defaultHelpCommand' => true,
                 'discordOptions' => [],
                 'caseInsensitiveCommands' => false,
+                'internalRejectedPromiseHandler' => function ($reason): void {
+                    if (is_string($reason) || $reason instanceof \Stringable) {
+                        $this->getLogger()->error($reason);
+                    } else {
+                        $this->getLogger()->warning('Unhandled internal rejected promise, $reason is not a Throwable, '.gettype($reason).' given.');
+                    }
+                },
             ]);
 
         $options = $resolver->resolve($options);
@@ -448,7 +479,7 @@ class DiscordCommandClient extends Discord
      */
     public function __get(string $name)
     {
-        $allowed = ['commands', 'aliases'];
+        static $allowed = ['commands', 'aliases'];
 
         if (in_array($name, $allowed)) {
             return $this->{$name};

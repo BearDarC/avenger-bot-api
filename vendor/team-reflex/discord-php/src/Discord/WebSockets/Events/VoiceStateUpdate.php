@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * This file is a part of the DiscordPHP project.
  *
- * Copyright (c) 2015-present David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2015-2022 David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2020-present Valithor Obsidion <valithor@discordphp.org>
  *
  * This file is subject to the MIT license that is bundled
  * with this source code in the LICENSE.md file.
@@ -11,50 +14,80 @@
 
 namespace Discord\WebSockets\Events;
 
+use Discord\Parts\Guild\Guild;
+use Discord\Parts\WebSockets\VoiceSession;
 use Discord\Parts\WebSockets\VoiceStateUpdate as VoiceStateUpdatePart;
 use Discord\WebSockets\Event;
-use Discord\Helpers\Deferred;
 
 /**
- * @see https://discord.com/developers/docs/topics/gateway#voice-state-update
+ * @link https://docs.discord.com/developers/events/gateway-events#voice-state-update
+ *
+ * @see \Discord\Parts\WebSockets\VoiceStateUpdate
+ *
+ * @since 2.1.3
  */
 class VoiceStateUpdate extends Event
 {
     /**
-     * @inheritdoc
+     * @inheritDoc
      */
-    public function handle(Deferred &$deferred, $data): void
+    public function handle($data)
     {
-        $state = $this->factory->create(VoiceStateUpdatePart::class, $data, true);
-        $old_state = null;
+        $oldVoiceState = null;
+        /** @var VoiceStateUpdatePart */
+        $statePart = $this->factory->part(VoiceStateUpdatePart::class, (array) $data, true);
 
-        if ($state->guild) {
-            $guild = $state->guild;
-
-            foreach ($guild->channels as $channel) {
-                if (! $channel->allowVoice()) {
-                    continue;
-                }
-
-                // Remove old member states
-                if ($channel->members->has($state->user_id)) {
-                    $old_state = $channel->members->offsetGet($state->user_id);
-                    $channel->members->offsetUnset($state->user_id);
-                }
-
-                // Add member state to new channel
-                if ($channel->id == $state->channel_id) {
-                    $channel->members->offsetSet($state->user_id, $state);
-                }
-
-                $guild->channels->offsetSet($channel->id, $channel);
+        /** @var ?Guild */
+        if ($guild = yield $this->discord->guilds->cacheGet($data->guild_id)) {
+            /** @var Guild $guild */
+            if (isset($data->member)) {
+                $this->cacheMember($guild->members, (array) $data->member);
+                $this->cacheUser($data->member->user);
             }
 
-            $this->discord->guilds->offsetSet($state->guild->id, $state->guild);
+            $oldVoiceState = yield $guild->voice_states->cacheGet($data->user_id);
+
+            yield $guild->voice_states->cache->set($data->user_id, $statePart);
         }
 
-        $this->cacheUser($data->member->user);
+        yield from $this->updateVoiceSession($data);
 
-        $deferred->resolve([$state, $old_state]);
+        return [$statePart, $oldVoiceState];
+    }
+
+    /**
+     * Records the bot's own voice session in the guild, or removes it when the bot has left voice there.
+     * Other users' voice states are not the bot's sessions.
+     *
+     * Done whether or not the guild is cached: the voice client needs the session either way.
+     *
+     * @param object $data The voice state payload.
+     *
+     * @since 10.66.0
+     */
+    protected function updateVoiceSession(object $data): \Generator
+    {
+        if (! isset($data->guild_id) || (string) $data->user_id !== (string) $this->discord->id) {
+            return;
+        }
+
+        $sessions = $this->discord->voice_sessions;
+
+        if (! isset($data->channel_id)) {
+            yield $sessions->cache->delete($data->guild_id);
+
+            return;
+        }
+
+        /** @var ?VoiceSession */
+        $session = yield $sessions->cacheGet($data->guild_id);
+        $session ??= $this->factory->part(VoiceSession::class, ['guild_id' => $data->guild_id], true);
+        $session->fill([
+            'channel_id' => $data->channel_id,
+            'user_id' => $data->user_id,
+            'session_id' => $data->session_id ?? null,
+        ]);
+
+        yield $sessions->cache->set($data->guild_id, $session);
     }
 }

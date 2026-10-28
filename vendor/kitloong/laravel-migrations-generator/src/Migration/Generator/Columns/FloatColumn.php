@@ -9,9 +9,7 @@ use KitLoong\MigrationsGenerator\Schema\Models\Table;
 
 class FloatColumn implements ColumnTypeGenerator
 {
-    // Framework set (8, 2) as default precision.
-    private const DEFAULT_PRECISION = 8;
-    private const DEFAULT_SCALE     = 2;
+    private const DEFAULT_PRECISION = 53;
 
     /**
      * @inheritDoc
@@ -23,31 +21,24 @@ class FloatColumn implements ColumnTypeGenerator
         $method = new Method($column->getType(), $column->getName(), ...$precisions);
 
         if ($column->isUnsigned()) {
-            $method->chain(ColumnModifier::UNSIGNED());
+            $method->chain(ColumnModifier::UNSIGNED);
         }
 
         return $method;
     }
 
     /**
-     * Get precision and scale.
-     * Return empty if precision = 8 and scale = 2.
+     * Get precision.
+     * Return empty if precision = {@see self::DEFAULT_PRECISION}.
      *
-     * @return int[] "[]|[precision]|[precision, scale]"
+     * @return array<never, never>|array<int, int|null> "[]|[precision]"
      */
     private function getPrecisions(Column $column): array
     {
-        if (
-            $column->getPrecision() === self::DEFAULT_PRECISION
-            && $column->getScale() === self::DEFAULT_SCALE
-        ) {
+        if ($column->getPrecision() === null || $column->getPrecision() === self::DEFAULT_PRECISION) {
             return [];
         }
 
-        if ($column->getScale() === self::DEFAULT_SCALE) {
-            return [$column->getPrecision()];
-        }
-
-        return [$column->getPrecision(), $column->getScale()];
+        return [$column->getPrecision()];
     }
 }

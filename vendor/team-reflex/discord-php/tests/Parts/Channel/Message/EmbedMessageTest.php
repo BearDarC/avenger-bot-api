@@ -5,17 +5,19 @@ declare(strict_types=1);
 /*
  * This file is a part of the DiscordPHP project.
  *
- * Copyright (c) 2015-present David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2015-2022 David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2020-present Valithor Obsidion <valithor@discordphp.org>
  *
  * This file is subject to the MIT license that is bundled
  * with this source code in the LICENSE.md file.
  */
 
+use Discord\Builders\MessageBuilder;
 use Discord\Discord;
-use Discord\Parts\Channel\Message;
-use Discord\Parts\Embed\Author;
-use Discord\Parts\Embed\Embed;
-use Discord\Parts\Embed\Footer;
+use Discord\Parts\Channel\Message\Message;
+use Discord\Parts\Channel\Message\Embed\Author;
+use Discord\Parts\Channel\Message\Embed\Embed;
+use Discord\Parts\Channel\Message\Embed\Footer;
 
 use function Discord\getColor;
 
@@ -29,7 +31,6 @@ final class EmbedMessageTest extends DiscordTestCase
         return wait(function (Discord $discord, $resolve) {
             $embed = new Embed($discord);
             $embed->setTitle('Testing Embed')
-                ->setType(Embed::TYPE_RICH)
                 ->setAuthor('DiscordPHP Bot')
                 ->setDescription('Embed Description')
                 ->setColor(getColor('lightblue'))
@@ -45,7 +46,7 @@ final class EmbedMessageTest extends DiscordTestCase
                 ])
                 ->setFooter('Footer Value');
 
-            $this->channel()->sendEmbed($embed)
+            $this->channel()->sendMessage(MessageBuilder::new()->addEmbed($embed))
                 ->then(function (Message $message) use ($resolve) {
                     $this->assertEquals(1, $message->embeds->count());
 
@@ -63,15 +64,15 @@ final class EmbedMessageTest extends DiscordTestCase
                     $this->assertEquals('Footer Value', $embed->footer->text);
 
                     $this->assertEquals(2, $embed->fields->count());
-                    $this->assertNotFalse(isset($embed->fields['Field 1']));
-                    $this->assertNotFalse(isset($embed->fields['Field 2']));
+                    $this->assertNotNull($embed->fields->get('name', 'Field 1'));
+                    $this->assertNotNull($embed->fields->get('name', 'Field 2'));
 
                     $this->assertNotEquals(
-                        (string) $embed->fields['Field 1'],
-                        (string) $embed->fields['Field 2']
+                        (string) $embed->fields->get('name', 'Field 1'),
+                        (string) $embed->fields->get('name', 'Field 2')
                     );
                 })
-                ->done($resolve, $resolve);
+                ->then($resolve, $resolve);
         }, 10);
     }
 }

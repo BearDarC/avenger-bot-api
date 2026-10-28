@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * This file is a part of the DiscordPHP project.
  *
- * Copyright (c) 2015-present David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2015-2022 David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2020-present Valithor Obsidion <valithor@discordphp.org>
  *
  * This file is subject to the MIT license that is bundled
  * with this source code in the LICENSE.md file.
@@ -12,42 +15,71 @@
 namespace Discord\Builders\Components;
 
 use Discord\Discord;
-use Discord\Helpers\Collection;
+use Discord\Helpers\ExCollectionInterface;
 use Discord\Parts\Interactions\Interaction;
 use Discord\WebSockets\Event;
+use React\EventLoop\TimerInterface;
 use React\Promise\PromiseInterface;
 
 use function Discord\poly_strlen;
 
 /**
- * Select menus are another interactive component that renders on messages.
- * On desktop, clicking on a select menu opens a dropdown-style UI
+ * Select menus are interactive components that allow users to select one or
+ * more options from a dropdown list in messages.
+ * On desktop, clicking on a select menu opens a dropdown-style UI.
  * On mobile, tapping a select menu opens up a half-sheet with the options.
  *
- * @see https://discord.com/developers/docs/interactions/message-components#select-menus
+ * @link https://docs.discord.com/developers/components/reference#select-menus
+ *
+ * @since 10.0.0 Renamed from SelectMenu to StringSelect and made SelectMenu abstract
+ * @since 10.9.0 Extends Interactive instead of Component
  */
-class SelectMenu extends Component
+abstract class SelectMenu extends Interactive
 {
+    public const USAGE = ['Message', 'Modal'];
+
+    /**
+     * Component type.
+     *
+     * @var int
+     */
+    protected $type = ComponentObject::TYPE_STRING_SELECT; // Default type
+
     /**
      * Custom ID to identify the select menu.
      *
      * @var string
      */
-    private $custom_id;
+    protected $custom_id;
 
     /**
-     * Array of options that the select menu has.
+     * Specified choices in a select menu (only required and available for string selects (type 3); max 25.
      *
-     * @var Option[]
+     * @var array|null
      */
-    private $options = [];
+    protected $options;
+
+    /**
+     * List of channel types to include in the channel select component (type 8).
+     *
+     * @var array|null
+     */
+    protected $channel_types;
 
     /**
      * Placeholder string to display if nothing is selected. Maximum 150 characters.
      *
      * @var string|null
      */
-    private $placeholder;
+    protected $placeholder;
+
+    /**
+     * List of default values for auto-populated select menu components;
+     * number of default values must be in the range defined by min_values and max_values.
+     *
+     * @var array|null
+     */
+    protected $default_values;
 
     /**
      * Minimum number of options that must be selected.
@@ -55,7 +87,7 @@ class SelectMenu extends Component
      *
      * @var int|null
      */
-    private $min_values;
+    protected $min_values;
 
     /**
      * Maximum number of options that must be selected.
@@ -63,37 +95,44 @@ class SelectMenu extends Component
      *
      * @var int|null
      */
-    private $max_values;
+    protected $max_values;
 
     /**
      * Whether the select menu should be disabled.
      *
      * @var bool|null
      */
-    private $disabled;
+    protected $disabled;
+
+    /**
+     * Whether the select menu is required. Defaults to true. (Modal only).
+     *
+     * @var bool|null
+     */
+    protected $required;
 
     /**
      * Callback used to listen for `INTERACTION_CREATE` events.
      *
      * @var callable|null
      */
-    private $listener;
+    protected $listener;
 
     /**
      * Discord instance when the listener is set.
      *
      * @var Discord|null
      */
-    private $discord;
+    protected $discord;
 
     /**
      * Creates a new select menu.
      *
-     * @param string|null $custom_id The custom ID of the select menu. If not given, an UUID will be used
+     * @param string|null $custom_id The custom ID of the select menu. If not given, a UUID will be used
      */
     public function __construct(?string $custom_id)
     {
-        $this->setCustomId($custom_id ?? $this->generateUuid());
+        $this->setCustomId($custom_id ?? self::generateUuid());
     }
 
     /**
@@ -101,88 +140,86 @@ class SelectMenu extends Component
      *
      * @param string|null $custom_id The custom ID of the select menu.
      *
+     * @return static
+     */
+    public static function new(?string $custom_id = null): static
+    {
+        return new static($custom_id);
+    }
+
+    /**
+     * Sets the type for the select menu.
+     * (text: 3, user: 5, role: 6, mentionable: 7, channels: 8).
+     *
+     * @param int $type
+     *
+     * @throws \InvalidArgumentException
+     *
      * @return self
      */
-    public static function new(?string $custom_id = null): self
+    public function setType(int $type): self
     {
-        return new self($custom_id);
-    }
-
-    /**
-     * Sets the custom ID for the select menu.
-     *
-     * @param string $custom_id
-     *
-     * @throws \LengthException
-     *
-     * @return $this
-     */
-    public function setCustomId($custom_id): self
-    {
-        if (poly_strlen($custom_id) > 100) {
-            throw new \LengthException('Custom ID must be maximum 100 characters.');
+        static $allowed_types = [self::TYPE_STRING_SELECT, self::TYPE_USER_SELECT, self::TYPE_ROLE_SELECT, self::TYPE_MENTIONABLE_SELECT, self::TYPE_CHANNEL_SELECT];
+        if (! in_array($type, $allowed_types)) {
+            throw new \InvalidArgumentException('Invalid select menu type.');
         }
-        
-        $this->custom_id = $custom_id;
+
+        $this->type = $type;
 
         return $this;
     }
 
     /**
-     * Adds an option to the select menu. Maximum 25 options.
+     * Specified choices in a select menu (only required and available for string selects (type 3); max 25.
      *
-     * @param Option $option Option to add.
+     * @param array $options
      *
-     * @throws \OverflowException
-     * @throws \UnexpectedValueException
+     * @throws \InvalidArgumentException If the select menu type is not `TYPE_STRING_SELECT`.
      *
-     * @return $this
+     * @return self
      */
-    public function addOption(Option $option): self
+    public function setOptions(array $options): self
     {
-        if (count($this->options) > 25) {
-            throw new \OverflowException('You can only have 25 options per select menu.');
+        if ($this->type !== self::TYPE_STRING_SELECT) {
+            throw new \InvalidArgumentException('Options can only be set for string selects.');
         }
 
-        $value = $option->getValue();
-
-        // didn't wanna use a hashtable here so that we can keep the order of options
-        foreach ($this->options as $other) {
-            if ($other->getValue() == $value) {
-                throw new \UnexpectedValueException('Another value already has the same value. These must not be the same.');
-            }
-        }
-
-        $this->options[] = $option;
+        $this->options = $options;
 
         return $this;
     }
 
     /**
-     * Removes an option from the select menu.
+     * Sets the channel types for the select menu.
      *
-     * @param Option $option Option to remove.
+     * This method is only applicable if the select menu type is `TYPE_CHANNEL_SELECT`.
+     * If the select menu type is not `TYPE_CHANNEL_SELECT`, an `InvalidArgumentException` will be thrown.
      *
-     * @return $this
+     * @param array $channel_types
+     *
+     * @throws \InvalidArgumentException If the select menu type is not `TYPE_CHANNEL_SELECT`.
+     *
+     * @return self
      */
-    public function removeOption(Option $option): self
+    public function setChannelTypes(array $channel_types): self
     {
-        if (($idx = array_search($option, $this->options)) !== null) {
-            array_splice($this->options, $idx, 1);
+        if ($this->type !== self::TYPE_CHANNEL_SELECT) {
+            throw new \InvalidArgumentException('Channel types can only be set for channel selects.');
         }
+
+        $this->channel_types = $channel_types;
 
         return $this;
     }
 
     /**
      * Sets the placeholder string to display if nothing is selected.
-     * Maximum 150 characters. Null to clear placeholder.
      *
-     * @param string|null $placeholder
+     * @param string|null $placeholder Maximum 150 characters. `null` to clear placeholder.
      *
      * @throws \LengthException
      *
-     * @return $this
+     * @return self
      */
     public function setPlaceholder(?string $placeholder): self
     {
@@ -196,14 +233,31 @@ class SelectMenu extends Component
     }
 
     /**
-     * Sets the minimum number of options which must be chosen.
-     * Default 1, minimum 0 and maximum 25. Null to set as default.
+     * Sets the pre-selected default values (auto-populated select menus only).
      *
-     * @param int|null $min_values
+     * @param array|null $default_values
+     *
+     * @throws \InvalidArgumentException When the menu is not a user/role/mentionable/channel select.
+     */
+    public function setDefaultValues(?array $default_values): self
+    {
+        static $allowed_types = [self::TYPE_USER_SELECT, self::TYPE_ROLE_SELECT, self::TYPE_MENTIONABLE_SELECT, self::TYPE_CHANNEL_SELECT];
+        if (! in_array($this->type, $allowed_types)) {
+            throw new \InvalidArgumentException('Default values can only be set for user, role, mentionable, and channel selects.');
+        }
+        $this->default_values = $default_values;
+
+        return $this;
+    }
+
+    /**
+     * Sets the minimum number of options which must be chosen.
+     *
+     * @param int|null $min_values Default `1`, minimum `0` and maximum `25`. `null` to set as default.
      *
      * @throws \LengthException
      *
-     * @return $this
+     * @return self
      */
     public function setMinValues(?int $min_values): self
     {
@@ -218,13 +272,12 @@ class SelectMenu extends Component
 
     /**
      * Sets the maximum number of options which must be chosen.
-     * Default 1 and maximum 25. Null to set as default.
      *
-     * @param int|null $max_values
+     * @param int|null $max_values Default `1` and maximum `25`. `null` to set as default.
      *
      * @throws \LengthException
      *
-     * @return $this
+     * @return self
      */
     public function setMaxValues(?int $max_values): self
     {
@@ -238,13 +291,13 @@ class SelectMenu extends Component
     }
 
     /**
-     * Sets the select menus disabled state.
+     * Sets the select menus disabled state. (Message only).
      *
-     * @param bool $disabled
+     * @param bool|null $disabled
      *
-     * @return $this
+     * @return self
      */
-    public function setDisabled(bool $disabled = true): self
+    public function setDisabled(?bool $disabled = true): self
     {
         $this->disabled = $disabled;
 
@@ -252,19 +305,23 @@ class SelectMenu extends Component
     }
 
     /**
-     * Sets the callable listener for the select menu. The `$callback` function will be called when
-     * the selection of the menu is changed.
+     * Sets the callable listener for the select menu. The `$callback` function
+     * will be called when the selection of the menu is changed.
      *
-     * The callback function is called with the `Interaction` object as well as a `Collection` of
-     * selected options.
+     * The callback function is called with the `Interaction` object as well as
+     * a `Collection` of selected options.
      *
-     * If you do not respond to or acknowledge the `Interaction`, it will be acknowledged for you.
-     * Note that if you intend to respond to or acknowledge the interaction inside a promise, you should
-     * return a promise that resolves *after* you respond or acknowledge.
+     * If you do not respond to or acknowledge the `Interaction`, it will be
+     * acknowledged for you.
+     * Note that if you intend to respond to or acknowledge the interaction
+     * inside a promise, you should return a promise that resolves *after* you
+     * respond or acknowledge.
      *
-     * The callback will only be called once with the `$oneOff` parameter set to true.
-     * This can be changed to false, and the callback will be called each time the selection is changed.
-     * To remove the listener, you can pass `$callback` as null.
+     * The callback will only be called once with the `$oneOff` parameter set to
+     * true.
+     * This can be changed to false, and the callback will be called each time
+     * the selection is changed. To remove the listener, you can pass
+     * `$callback` as null.
      *
      * The select menu listener will not persist when the bot restarts.
      *
@@ -272,9 +329,11 @@ class SelectMenu extends Component
      * @param Discord  $discord  Discord client.
      * @param bool     $oneOff   Whether the listener should be removed after the selection is changed for the first time.
      *
-     * @return $this
+     * @return self
+     *
+     * @todo setListener callback return for each type.
      */
-    public function setListener(?callable $callback, Discord $discord, bool $oneOff = false): self
+    public function setListener(?callable $callback, Discord $discord, bool $oneOff = false, int|float|null $timeout = null): self
     {
         if ($this->listener) {
             $this->discord->removeListener(Event::INTERACTION_CREATE, $this->listener);
@@ -282,29 +341,50 @@ class SelectMenu extends Component
 
         $this->discord = $discord;
 
-        if ($callback == null) {
+        if ($callback === null) {
             return $this;
         }
 
-        $this->listener = function (Interaction $interaction) use ($callback, $oneOff) {
-            if ($interaction->data->component_type == Component::TYPE_SELECT_MENU &&
-                $interaction->data->custom_id == $this->custom_id) {
-                $options = Collection::for(Option::class, null);
-                
-                foreach ($this->options as $option) {
-                    if (in_array($option->getValue(), $interaction->data->values)) {
-                        $options->pushItem($option);
-                    }
-                }
+        $this->listener = $this->createListener($callback, $oneOff, $timeout);
 
-                $response = $callback($interaction, $options);
-                $ack = function () use ($interaction) {
-                    // attempt to acknowledge interaction if it has not already been responded to.
-                    try {
-                        $interaction->acknowledge();
-                    } catch (\Exception $e) {
+        $discord->on(Event::INTERACTION_CREATE, $this->listener);
+
+        return $this;
+    }
+
+    /**
+     * Creates a listener callback for handling select menu interactions.
+     *
+     * @param callable       $callback The callback to execute when the interaction is received.
+     *                                 If the select menu has options, the callback receives
+     *                                 ($interaction, $options), otherwise just ($interaction).
+     * @param bool           $oneOff   Whether the listener should be removed after being triggered once.
+     * @param int|float|null $timeout  Optional timeout in seconds after which the listener will be removed.
+     *
+     * @return callable The listener closure to be registered for interaction events.
+     */
+    protected function createListener(callable $callback, bool $oneOff = false, int|float|null $timeout = null): callable
+    {
+        $timer = null;
+
+        $listener = function (Interaction $interaction) use ($callback, $oneOff, &$timer) {
+            if ($interaction->data->component_type === $this->type &&
+                $interaction->data->custom_id === $this->custom_id) {
+                if (empty($this->options)) {
+                    $response = $callback($interaction);
+                } else {
+                    /** @var ExCollectionInterface<Option> $options */
+                    $options = $this->discord->getCollectionClass()::for(Option::class, null);
+
+                    foreach ($this->options as $option) {
+                        if (in_array($option->getValue(), $interaction->data->values)) {
+                            $options->pushItem($option);
+                        }
                     }
-                };
+
+                    $response = $callback($interaction, $options);
+                }
+                $ack = static fn () => $interaction->isResponded() ?: $interaction->acknowledge();
 
                 if ($response instanceof PromiseInterface) {
                     $response->then($ack);
@@ -315,22 +395,39 @@ class SelectMenu extends Component
                 if ($oneOff) {
                     $this->removeListener();
                 }
+
+                /** @var ?TimerInterface $timer */
+                if ($timer) {
+                    $this->discord->getLoop()->cancelTimer($timer);
+                }
             }
         };
 
-        $discord->on(Event::INTERACTION_CREATE, $this->listener);
+        if ($timeout) {
+            $timer = $this->discord->getLoop()->addTimer($timeout, fn () => $this->discord->removeListener(Event::INTERACTION_CREATE, $listener));
+        }
 
-        return $this;
+        return $listener;
     }
 
     /**
      * Removes the listener from the button.
      *
-     * @return $this
+     * @return self
      */
     public function removeListener(): self
     {
         return $this->setListener(null, $this->discord);
+    }
+
+    /**
+     * Returns the options of the select menu.
+     *
+     * @return array|null
+     */
+    public function getOptions(): ?array
+    {
+        return $this->options;
     }
 
     /**
@@ -344,13 +441,13 @@ class SelectMenu extends Component
     }
 
     /**
-     * Returns the array of options that the select menu has.
+     * Returns the channel types of the select menu.
      *
-     * @return array
+     * @return array|null
      */
-    public function getOptions(): array
+    public function getChannelTypes(): ?array
     {
-        return $this->options;
+        return $this->channel_types;
     }
 
     /**
@@ -361,6 +458,16 @@ class SelectMenu extends Component
     public function getPlaceholder(): ?string
     {
         return $this->placeholder;
+    }
+
+    /**
+     * Returns the default values of the select menu.
+     *
+     * @return array|null
+     */
+    public function getDefaultValues(): ?array
+    {
+        return $this->default_values;
     }
 
     /**
@@ -384,7 +491,7 @@ class SelectMenu extends Component
     }
 
     /**
-     * Returns wether the select menu is disabled.
+     * Returns whether the select menu is disabled.
      *
      * @return bool|null
      */
@@ -399,38 +506,57 @@ class SelectMenu extends Component
     public function jsonSerialize(): array
     {
         $content = [
-            'type' => Component::TYPE_SELECT_MENU,
+            'type' => $this->type,
             'custom_id' => $this->custom_id,
-            'options' => $this->options,
         ];
+
+        if (isset($this->options)) {
+            $content['options'] = $this->options;
+        }
+
+        if (isset($this->channel_types)) {
+            $content['channel_types'] = $this->channel_types;
+        }
 
         if (isset($this->placeholder)) {
             $content['placeholder'] = $this->placeholder;
         }
 
+        if (isset($this->default_values)) {
+            $content['default_values'] = $this->default_values;
+        }
+
         if (isset($this->min_values)) {
-            if ($this->min_values > count($this->options)) {
-                throw new \OutOfBoundsException('There are less options than the minimum number of options to be selected.');
+            if (isset($this->options) && $this->min_values > count($this->options)) {
+                throw new \DomainException('There are less options than the minimum number of options to be selected.');
             }
 
             $content['min_values'] = $this->min_values;
         }
 
-        if ($this->max_values) {
-            if ($this->max_values > count($this->options)) {
-                throw new \OutOfBoundsException('There are less options than the maximum number of options to be selected.');
+        if (isset($this->max_values) && $this->max_values) {
+            if (isset($this->options) && $this->max_values > count($this->options)) {
+                throw new \DomainException('There are less options than the maximum number of options to be selected.');
             }
 
             $content['max_values'] = $this->max_values;
         }
 
-        if ($this->disabled) {
+        if (isset($this->disabled) && $this->disabled) {
             $content['disabled'] = true;
         }
 
-        return [
-            'type' => Component::TYPE_ACTION_ROW,
-            'components' => [$content],
-        ];
+        if (isset($this->required)) {
+            $content['required'] = true;
+            if ($this->min_values === null || $this->min_values === 0) {
+                throw new \LengthException('Required select menus must have a minimum value greater than 0.');
+            }
+        }
+
+        if (isset($this->id)) {
+            $content['id'] = $this->id;
+        }
+
+        return $content;
     }
 }

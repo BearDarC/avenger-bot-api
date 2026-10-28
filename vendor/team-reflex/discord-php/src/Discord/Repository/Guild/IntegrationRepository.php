@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * This file is a part of the DiscordPHP project.
  *
- * Copyright (c) 2015-present David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2015-2022 David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2020-present Valithor Obsidion <valithor@discordphp.org>
  *
  * This file is subject to the MIT license that is bundled
  * with this source code in the LICENSE.md file.
@@ -12,24 +15,28 @@
 namespace Discord\Repository\Guild;
 
 use Discord\Http\Endpoint;
-use Discord\Parts\Guild\Integration;
+use Discord\Parts\Guild\Integration\Integration;
 use Discord\Repository\AbstractRepository;
+use React\Promise\PromiseInterface;
 
 /**
- * Contains integrations to guilds.
+ * Contains integrations on a guild.
  *
- * @see \Discord\Parts\Guild\Integration
+ * @see Integration
  * @see \Discord\Parts\Guild\Guild
  *
- * @method Integration|null get(string $discrim, $key)  Gets an item from the collection.
- * @method Integration|null first()                     Returns the first element of the collection.
- * @method Integration|null pull($key, $default = null) Pulls an item from the repository, removing and returning the item.
- * @method Integration|null find(callable $callback)    Runs a filter callback over the repository.
+ * @since 7.0.0
+ *
+ * @method Integration|null get(string $discrim, $key)
+ * @method Integration|null pull(string|int $key, $default = null)
+ * @method Integration|null first()
+ * @method Integration|null last()
+ * @method Integration|null find(callable $callback)
  */
 class IntegrationRepository extends AbstractRepository
 {
     /**
-     * @inheritdoc
+     * @inheritDoc
      */
     protected $endpoints = [
         'all' => Endpoint::GUILD_INTEGRATIONS,
@@ -37,7 +44,27 @@ class IntegrationRepository extends AbstractRepository
     ];
 
     /**
-     * @inheritdoc
+     * @inheritDoc
      */
     protected $class = Integration::class;
+
+    /**
+     * Syncs an integration for the guild.
+     *
+     * Requires the MANAGE_GUILD permission.
+     *
+     * Returns a 204 empty response on success.
+     *
+     * Fires Guild Integrations Update and Integration Update Gateway events.
+     *
+     * @link https://docs.discord.com/developers/resources/guild#sync-guild-integration
+     *
+     * @param string $integrationId
+     *
+     * @return PromiseInterface
+     */
+    public function sync(string $integration_id): PromiseInterface
+    {
+        return $this->http->post(Endpoint::bind(Endpoint::GUILD_INTEGRATION_SYNC, $this->vars['guild_id'], $integration_id));
+    }
 }

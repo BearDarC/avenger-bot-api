@@ -10,7 +10,6 @@ class MigrationStub
      * Get the migration stub file.
      *
      * @return string File content.
-     * @throws \Illuminate\Contracts\Filesystem\FileNotFoundException
      */
     public function getStub(string $stubPath): string
     {
@@ -30,7 +29,7 @@ class MigrationStub
         string $use,
         string $className,
         string $upContent,
-        string $downContent
+        string $downContent,
     ): string {
         $content = $stub;
         $replace = [

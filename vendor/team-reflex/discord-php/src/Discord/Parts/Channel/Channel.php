@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * This file is a part of the DiscordPHP project.
  *
- * Copyright (c) 2015-present David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2015-2022 David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2020-present Valithor Obsidion <valithor@discordphp.org>
  *
  * This file is subject to the MIT license that is bundled
  * with this source code in the LICENSE.md file.
@@ -11,115 +14,202 @@
 
 namespace Discord\Parts\Channel;
 
-use Carbon\Carbon;
 use Discord\Builders\MessageBuilder;
 use Discord\Exceptions\InvalidOverwriteException;
-use Discord\Helpers\Collection;
-use Discord\Parts\Embed\Embed;
-use Discord\Parts\Guild\Guild;
-use Discord\Parts\Guild\Role;
+use Discord\Helpers\ExCollectionInterface;
+use Discord\Parts\Guild\Role\Role;
 use Discord\Parts\Part;
 use Discord\Parts\Permissions\ChannelPermission;
-use Discord\Parts\User\Member;
+use Discord\Parts\Guild\Member\Member;
 use Discord\Parts\User\User;
 use Discord\Repository\Channel\MessageRepository;
 use Discord\Repository\Channel\OverwriteRepository;
-use Discord\Repository\Channel\VoiceMemberRepository as MemberRepository;
 use Discord\Repository\Channel\WebhookRepository;
-use Discord\WebSockets\Event;
-use Discord\Helpers\Deferred;
+use Discord\Helpers\Multipart;
 use Discord\Http\Endpoint;
 use Discord\Http\Exceptions\NoPermissionsException;
-use Discord\Parts\Permissions\RolePermission;
-use Discord\Parts\Thread\Thread;
+use Discord\Parts\Channel\Forum\Reaction;
+use Discord\Parts\Channel\Forum\Tag;
+use Discord\Parts\Guild\Guild;
+use Discord\Parts\Channel\Thread\Thread;
+use Discord\Parts\WebSockets\VoiceStateUpdate;
 use Discord\Repository\Channel\InviteRepository;
+use Discord\Repository\Channel\StageInstanceRepository;
 use Discord\Repository\Channel\ThreadRepository;
-use React\Promise\ExtendedPromiseInterface;
+use Discord\Repository\Guild\ChannelRepository;
+use Discord\Repository\PrivateChannelRepository;
+use React\Promise\PromiseInterface;
+use Stringable;
 use Symfony\Component\OptionsResolver\OptionsResolver;
-use Traversable;
+use Discord\Parts\Channel\Message\Message;
+use Discord\Parts\Channel\Thread\AnnouncementThread;
+use Discord\Parts\Channel\Thread\PublicThread;
+use Discord\Parts\Channel\Thread\PrivateThread;
+use Discord\Parts\Invite\Invite;
 
-use function Discord\getSnowflakeTimestamp;
-use function React\Promise\all;
+use function Discord\nowait;
 use function React\Promise\reject;
 use function React\Promise\resolve;
 
 /**
  * A Channel can be either a text or voice channel on a Discord guild.
  *
- * @see https://discord.com/developers/docs/resources/channel#channel-object
+ * @link https://docs.discord.com/developers/resources/channel#channel-object
  *
- * @property string              $id                            The unique identifier of the Channel.
- * @property int                 $type                          The type of the channel.
- * @property string|null         $guild_id                      The unique identifier of the guild that the channel belongs to. Only for text or voice channels.
- * @property Guild|null          $guild                         The guild that the channel belongs to. Only for text or voice channels.
- * @property int|null            $position                      The position of the channel on the sidebar.
- * @property OverwriteRepository $overwrites                    Permission overwrites
- * @property ?string|null        $name                          The name of the channel.
- * @property ?string|null        $topic                         The topic of the channel.
- * @property bool|null           $nsfw                          Whether the channel is NSFW.
- * @property ?string|null        $last_message_id               The unique identifier of the last message sent in the channel (or thread for forum channels) (may not point to an existing or valid message or thread).
- * @property int|null            $bitrate                       The bitrate of the channel. Only for voice channels.
- * @property int|null            $user_limit                    The user limit of the channel.
- * @property int|null            $rate_limit_per_user           Amount of seconds a user has to wait before sending a new message.
- * @property Collection|User[]   $recipients                    A collection of all the recipients in the channel. Only for DM or group channels.
- * @property User|null           $recipient                     The first recipient of the channel. Only for DM or group channels.
- * @property string|null         $recipient_id                  The ID of the recipient of the channel, if it is a DM channel.
- * @property ?string|null        $icon                          Icon hash.
- * @property string|null         $owner_id                      The ID of the DM creator. Only for DM or group channels.
- * @property string|null         $application_id                ID of the group DM creator if it is a bot.
- * @property ?string|null        $parent_id                     ID of the parent channel.
- * @property Carbon|null         $last_pin_timestamp            When the last message was pinned.
- * @property ?string|null        $rtc_region                    Voice region id for the voice channel, automatic when set to null.
- * @property int|null            $video_quality_mode            The camera video quality mode of the voice channel, 1 when not present.
- * @property int|null            $default_auto_archive_duration Default duration for newly created threads, in minutes, to automatically archive the thread after recent activity, can be set to: 60, 1440, 4320, 10080.
- * @property int|null            $flags                         Channel flags combined as a bitfield.
- * @property string|null         $permissions                   Computed permissions for the invoking user in the channel, including overwrites, only included when part of the resolved data received on a slash command interaction.
- * @property bool                $is_private                    Whether the channel is a private channel.
- * @property MemberRepository    $members                       Voice channel only - members in the channel.
- * @property MessageRepository   $messages                      Text channel only - messages sent in the channel.
- * @property WebhookRepository   $webhooks                      Webhooks in the channel.
- * @property ThreadRepository    $threads                       Threads that belong to the channel.
- * @property InviteRepository    $invites                       Invites in the channel.
+ * @todo Class will be abstract and deprecated for userland in v11.
  *
- * @method ExtendedPromiseInterface sendMessage(MessageBuilder $builder)
- * @method ExtendedPromiseInterface sendMessage(string $text, bool $tts = false, Embed|array $embed = null, array $allowed_mentions = null, ?Message $replyTo = null)
+ * @since 2.0.0 Refactored as Part
+ * @since 1.0.0
+ *
+ * @property      string                             $id                                 The id of this channel.
+ * @property      int                                $type                               The type of channel.
+ * @property      string|null                        $guild_id                           The id of the guild (may be missing for some channel objects received over gateway guild dispatches).
+ * @property      int|null                           $position                           Sorting position of the channel.
+ * @property      Overwrite[]                        $permission_overwrites              Explicit permission overwrites for members and roles.
+ * @property      ?string|null                       $name                               The name of the channel (1-100 characters).
+ * @property      ?string|null                       $topic                              The topic of the channel (0-4096 characters for forum/media, 0-1024 for others).
+ * @property      bool|null                          $nsfw                               Whether the channel is NSFW.
+ * @property      int|null                           $bitrate                            The bitrate (in bits) of the voice or stage channel; min 8000.
+ * @property      int|null                           $user_limit                         The user limit of the voice or stage channel, max 99 for voice channels and 10,000 for stage channels (0 refers to no limit).
+ * @property      ExCollectionInterface<User>|User[] $recipients                         The recipients of the DM.
+ * @property-read User|null                          $recipient                          The first recipient of the DM (DM/group).
+ * @property-read string|null                        $recipient_id                       The ID of the recipient (DM).
+ * @property      ?string|null                       $icon                               Icon hash of the group DM.
+ * @property      string|null                        $application_id                     Application id associated with the channel. For group DMs, this is the application that created the group.
+ * @property      bool|null                          $managed                            For group DM channels: whether the channel is managed by an application via the `gdm.join` OAuth2 scope.
+ * @property      ?string|null                       $rtc_region                         Voice region id for the voice channel, automatic when set to null.
+ * @property      int|null                           $video_quality_mode                 The camera video quality mode of the voice channel, 1 when not present.
+ * @property      int|null                           $default_auto_archive_duration      Default duration for newly created threads, in minutes.
+ * @property      string|null                        $permissions                        Computed permissions for the invoking user in the channel, including overwrites, only included when part of the `resolved` data received on an interaction. This does not include implicit permissions, which may need to be checked separately.
+ * @property      int|null                           $flags                              Channel flags combined as a bitfield.
+ * @property      ExCollectionInterface<Tag>|Tag[]   $available_tags                     The set of tags that can be used in a `GUILD_FORUM` or a `GUILD_MEDIA` channel. Limited to 20.
+ * @property      ?Reaction|null                     $default_reaction_emoji             The emoji to show in the add reaction button on a thread in a `GUILD_FORUM` or a `GUILD_MEDIA` channel.
+ * @property      int|null                           $default_thread_rate_limit_per_user The initial `rate_limit_per_user` to set on newly created threads in a channel. This field is copied to the thread at creation time and does not live update.
+ * @property      ?int|null                          $default_sort_order                 The default sort order type used to order posts in `GUILD_FORUM` and `GUILD_MEDIA` channels. Defaults to `null`, which indicates a preferred sort order hasn't been set by a channel admin.
+ * @property      int|null                           $default_forum_layout               The default forum layout view used to display posts in `GUILD_FORUM` channels. Defaults to `0`, which indicates a layout view has not been set by a channel admin.
+ *
+ * @property OverwriteRepository     $overwrites      Permission overwrites.
+ * @property WebhookRepository       $webhooks        Webhooks in the channel.
+ * @property ThreadRepository        $threads         Threads that belong to the channel.
+ * @property InviteRepository        $invites         Invites in the channel.
+ * @property StageInstanceRepository $stage_instances Stage instances in the channel.
+ *
+ * @phpstan-property ExCollectionInterface<User> $recipients
+ * @phpstan-property ExCollectionInterface<Tag>  $available_tags
  */
-class Channel extends Part
+class Channel extends Part implements Stringable
 {
-    public const TYPE_TEXT = 0;
+    use ChannelTrait;
+
+    /** A text channel within a server. */
+    public const TYPE_GUILD_TEXT = 0;
+    /** A direct message between users. */
     public const TYPE_DM = 1;
-    public const TYPE_VOICE = 2;
-    public const TYPE_GROUP = 3;
-    public const TYPE_CATEGORY = 4;
-    public const TYPE_ANNOUNCEMENT = 5;
-    /** @deprecated 7.0.6 */
-    public const TYPE_GAME_STORE = 6;
+    /** A voice channel within a server. */
+    public const TYPE_GUILD_VOICE = 2;
+    /** A direct message between multiple users. */
+    public const TYPE_GROUP_DM = 3;
+
+    /** An organizational category that contains up to 50 channels. */
+    public const TYPE_GUILD_CATEGORY = 4;
+    /** A channel that users can follow and crosspost into their own server (formerly news channels). */
+    public const TYPE_GUILD_ANNOUNCEMENT = 5;
+    /** A temporary sub-channel within a `GUILD_ANNOUNCEMENT` channel. */
     public const TYPE_ANNOUNCEMENT_THREAD = 10;
+    /** A temporary sub-channel within a `GUILD_TEXT` or `GUILD_FORUM` channel. */
     public const TYPE_PUBLIC_THREAD = 11;
+    /** A temporary sub-channel within a `GUILD_TEXT` channel that is only viewable by those invited and those with the `MANAGE_THREADS` permission. */
     public const TYPE_PRIVATE_THREAD = 12;
-    public const TYPE_STAGE_CHANNEL = 13;
-    public const TYPE_DIRECTORY = 14;
-    public const TYPE_FORUM = 15;
+    /** A voice channel for hosting events with an audience. */
+    public const TYPE_GUILD_STAGE_VOICE = 13;
+    /** The channel in a hub containing the listed servers. */
+    public const TYPE_GUILD_DIRECTORY = 14;
+    /** Channel that can only contain threads. */
+    public const TYPE_GUILD_FORUM = 15;
+    /**
+     * Channel that can only contain threads, similar to `GUILD_FORUM` channels.
+     *
+     * Only in Discord's OpenAPI preview: it may change or be removed at any time.
+     */
+    public const TYPE_GUILD_MEDIA = 16;
 
-    /** @deprecated 7.2.1 Use `TYPE_ANNOUNCEMENT` */
-    public const TYPE_NEWS = 5;
-    /** @deprecated 7.2.1 Use `TYPE_ANNOUNCEMENT_THREAD` */
-    public const TYPE_NEWS_THREAD = 10;
+    public const TYPES = [
+        self::TYPE_GUILD_TEXT => GuildText::class,
+        self::TYPE_DM => DM::class,
+        self::TYPE_GUILD_VOICE => GuildVoice::class,
+        self::TYPE_GROUP_DM => GroupDM::class,
+        self::TYPE_GUILD_CATEGORY => GuildCategory::class,
+        self::TYPE_GUILD_ANNOUNCEMENT => GuildAnnouncement::class,
+        self::TYPE_ANNOUNCEMENT_THREAD => AnnouncementThread::class,
+        self::TYPE_PUBLIC_THREAD => PublicThread::class,
+        self::TYPE_PRIVATE_THREAD => PrivateThread::class,
+        self::TYPE_GUILD_STAGE_VOICE => GuildStageVoice::class,
+        self::TYPE_GUILD_DIRECTORY => GuildDirectory::class,
+        self::TYPE_GUILD_FORUM => GuildForum::class,
+        self::TYPE_GUILD_MEDIA => GuildMedia::class,
+    ];
 
+    /** @deprecated 10.0.0 Use `Channel::TYPE_GUILD_TEXT` */
+    public const TYPE_TEXT = self::TYPE_GUILD_TEXT;
+    /** @deprecated 10.0.0 Use `Channel::TYPE_GUILD_VOICE` */
+    public const TYPE_VOICE = self::TYPE_GUILD_VOICE;
+    /** @deprecated 10.0.0 Use `Channel::TYPE_GROUP_DM` */
+    public const TYPE_GROUP = self::TYPE_GROUP_DM;
+    /** @deprecated 10.0.0 Use `Channel::TYPE_GUILD_CATEGORY` */
+    public const TYPE_CATEGORY = self::TYPE_GUILD_CATEGORY;
+    /** @deprecated 10.0.0 Use `Channel::TYPE_GUILD_ANNOUNCEMENT` */
+    public const TYPE_NEWS = self::TYPE_GUILD_ANNOUNCEMENT;
+    /** @deprecated 10.0.0 Use `Channel::TYPE_GUILD_ANNOUNCEMENT` */
+    public const TYPE_ANNOUNCEMENT = self::TYPE_GUILD_ANNOUNCEMENT;
+    /** @deprecated 10.0.0 Use `Channel::TYPE_ANNOUNCEMENT_THREAD` */
+    public const TYPE_NEWS_THREAD = self::TYPE_ANNOUNCEMENT_THREAD;
+    /** @deprecated 10.0.0 Use `Channel::TYPE_GUILD_STAGE_VOICE` */
+    public const TYPE_STAGE_CHANNEL = self::TYPE_GUILD_STAGE_VOICE;
+    /** @deprecated 10.0.0 Use `Channel::TYPE_GUILD_DIRECTORY` */
+    public const TYPE_DIRECTORY = self::TYPE_GUILD_DIRECTORY;
+    /** @deprecated 10.0.0 Use `Channel::TYPE_GUILD_FORUM` */
+    public const TYPE_FORUM = self::TYPE_GUILD_FORUM;
+
+    /** Discord chooses the quality for optimal performance. */
     public const VIDEO_QUALITY_AUTO = 1;
+    /** 720p. */
     public const VIDEO_QUALITY_FULL = 2;
 
+    /** @deprecated 10.0.0 Use `Thread::FLAG_PINNED` */
     public const FLAG_PINNED = (1 << 1);
+    /** Whether a tag is required to be specified when creating a thread in a `GUILD_FORUM` or a `GUILD_MEDIA` channel. Tags are specified in the `applied_tags` field. */
+    public const FLAG_REQUIRE_TAG = (1 << 4);
+    /** @deprecated 10.51.1 Use `Channel::FLAG_HIDE_MEDIA_DOWNLOAD_OPTIONS` */
+    public const HIDE_MEDIA_DOWNLOAD_OPTIONS = self::FLAG_HIDE_MEDIA_DOWNLOAD_OPTIONS;
+    /** When set hides the embedded media download options. Available only for media channels. */
+    public const FLAG_HIDE_MEDIA_DOWNLOAD_OPTIONS = (1 << 15);
+    /** This channel's metadata has been obfuscated because the current user cannot view it. */
+    public const FLAG_CHANNEL_OBFUSCATED = (1 << 17);
+    /** This channel is a Spoiler Channel i.e. users must opt in to view its contents. Can be set on all textual guild channels and voice channels (not `GUILD_STAGE`). Can only be set if channel's `nsfw` is false. */
+    public const FLAG_IS_SPOILER_CHANNEL = (1 << 21);
+
+    /** Sort forum posts by activity. */
+    public const SORT_ORDER_LATEST_ACTIVITY = 0;
+    /**	Sort forum posts by creation time (from most recent to oldest). */
+    public const SORT_ORDER_CREATION_DATE = 1;
+
+    /** No default has been set for forum channel. */
+    public const FORUM_LAYOUT_NOT_SET = 0;
+    /** Display posts as a list. */
+    public const FORUM_LAYOUT_LIST_VIEW = 1;
+    /** Display posts as a collection of tiles. */
+    public const FORUM_LAYOUT_GALLERY_VIEW = 2;
+    /** @deprecated 10.36.32 Use `Channel::FORUM_LAYOUT_GALLERY_VIEW` */
+    public const FORUM_LAYOUT_GRID_VIEW = self::FORUM_LAYOUT_GALLERY_VIEW;
 
     /**
-     * @inheritdoc
+     * @inheritDoc
      */
     protected $fillable = [
         'id',
         'type',
         'guild_id',
         'position',
-        'permission_overwrites',
         'name',
         'topic',
         'nsfw',
@@ -131,6 +221,7 @@ class Channel extends Part
         'icon',
         'owner_id',
         'application_id',
+        'managed',
         'parent_id',
         'last_pin_timestamp',
         'rtc_region',
@@ -138,39 +229,39 @@ class Channel extends Part
         'default_auto_archive_duration',
         'permissions',
         'flags',
+        'available_tags',
+        'default_reaction_emoji',
+        'default_thread_rate_limit_per_user',
+        'default_sort_order',
+        'default_forum_layout',
+
+        // @internal
         'is_private',
+
+        // repositories
+        'permission_overwrites',
     ];
 
     /**
-     * @inheritdoc
+     * @inheritDoc
      */
     protected $repositories = [
         'overwrites' => OverwriteRepository::class,
-        'members' => MemberRepository::class,
         'messages' => MessageRepository::class,
         'webhooks' => WebhookRepository::class,
         'threads' => ThreadRepository::class,
         'invites' => InviteRepository::class,
+        'stage_instances' => StageInstanceRepository::class,
     ];
 
     /**
-     * @inheritdoc
+     * @inheritDoc
      */
     protected function afterConstruct(): void
     {
-        if (! array_key_exists('bitrate', $this->attributes) && $this->type != self::TYPE_TEXT) {
+        if (! array_key_exists('bitrate', $this->attributes) && $this->isVoiceBased()) {
             $this->bitrate = 64000;
         }
-    }
-
-    /**
-     * Gets the is_private attribute.
-     *
-     * @return bool Whether the channel is private.
-     */
-    protected function getIsPrivateAttribute(): bool
-    {
-        return in_array($this->type, [self::TYPE_DM, self::TYPE_GROUP]);
     }
 
     /**
@@ -190,85 +281,34 @@ class Channel extends Part
      */
     protected function getRecipientIdAttribute(): ?string
     {
-        if ($this->recipient) {
-            return $this->recipient->id;
-        }
-    }
-
-    /**
-     * Gets the recipients attribute.
-     *
-     * @return Collection A collection of recepients.
-     */
-    protected function getRecipientsAttribute(): Collection
-    {
-        $recipients = new Collection();
-
-        if (! empty($this->attributes['recipients'])) {
-            foreach ($this->attributes['recipients'] as $recipient) {
-                if (! $user = $this->discord->users->get('id', $recipient->id)) {
-                    $user = $this->factory->create(User::class, $recipient, true);
-                }
-                $recipients->pushItem($user);
-            }
-        }
-
-        return $recipients;
-    }
-
-    /**
-     * Returns the guild attribute.
-     *
-     * @return Guild|null The guild attribute.
-     */
-    protected function getGuildAttribute(): ?Guild
-    {
-        return $this->discord->guilds->get('id', $this->guild_id);
-    }
-
-    /**
-     * Gets the last pinned message timestamp.
-     *
-     * @return Carbon|null
-     */
-    protected function getLastPinTimestampAttribute(): ?Carbon
-    {
-        if (isset($this->attributes['last_pin_timestamp'])) {
-            return Carbon::parse($this->attributes['last_pin_timestamp']);
+        if ($recipient = $this->recipient) {
+            return $recipient->id;
         }
 
         return null;
     }
 
     /**
-     * Returns the channels pinned messages.
+     * Gets the recipients attribute.
      *
-     * @see https://discord.com/developers/docs/resources/channel#get-pinned-messages
-     *
-     * @return ExtendedPromiseInterface<Collection<Message>>
+     * @return ExCollectionInterface<User>|User[] A collection of recipients.
      */
-    public function getPinnedMessages(): ExtendedPromiseInterface
+    protected function getRecipientsAttribute(): ExCollectionInterface
     {
-        return $this->http->get(Endpoint::bind(Endpoint::CHANNEL_PINS, $this->id))
-        ->then(function ($responses) {
-            $messages = new Collection();
+        /** @var ExCollectionInterface<User> $recipients */
+        $recipients = $this->discord->getCollectionClass()::for(User::class);
 
-            foreach ($responses as $response) {
-                if (! $message = $this->messages->get('id', $response->id)) {
-                    $message = $this->factory->create(Message::class, $response, true);
-                }
+        foreach ($this->attributes['recipients'] ?? [] as $recipient) {
+            $recipients->pushItem($this->discord->users->get('id', $recipient->id) ?? $this->factory->part(User::class, (array) $recipient, true));
+        }
 
-                $messages->pushItem($message);
-            }
-
-            return $messages;
-        });
+        return $recipients;
     }
 
     /**
      * Sets permissions in a channel.
      *
-     * @see https://discord.com/developers/docs/resources/channel#edit-channel-permissions
+     * @link https://docs.discord.com/developers/resources/channel#edit-channel-permissions
      *
      * @param Part        $part   A role or member.
      * @param array       $allow  An array of permissions to allow.
@@ -277,9 +317,9 @@ class Channel extends Part
      *
      * @throws InvalidOverwriteException
      *
-     * @return ExtendedPromiseInterface
+     * @return PromiseInterface
      */
-    public function setPermissions(Part $part, array $allow = [], array $deny = [], ?string $reason = null): ExtendedPromiseInterface
+    public function setPermissions(Part $part, array $allow = [], array $deny = [], ?string $reason = null): PromiseInterface
     {
         if ($part instanceof Member) {
             $type = Overwrite::TYPE_MEMBER;
@@ -292,16 +332,16 @@ class Channel extends Part
         $allow = array_fill_keys($allow, true);
         $deny = array_fill_keys($deny, true);
 
-        $allowPart = $this->factory->create(ChannelPermission::class, $allow);
-        $denyPart = $this->factory->create(ChannelPermission::class, $deny);
+        $allowPart = $this->factory->part(ChannelPermission::class, $allow, $this->created);
+        $denyPart = $this->factory->part(ChannelPermission::class, $deny, $this->created);
 
-        $overwrite = $this->factory->create(Overwrite::class, [
+        $overwrite = $this->factory->part(Overwrite::class, [
             'id' => $part->id,
             'channel_id' => $this->id,
             'type' => $type,
             'allow' => $allowPart->bitwise,
             'deny' => $denyPart->bitwise,
-        ]);
+        ], $this->created);
 
         return $this->setOverwrite($part, $overwrite, $reason);
     }
@@ -309,21 +349,23 @@ class Channel extends Part
     /**
      * Sets an overwrite to the channel.
      *
-     * @see https://discord.com/developers/docs/resources/channel#edit-channel-permissions
+     * @link https://docs.discord.com/developers/resources/channel#edit-channel-permissions
      *
      * @param Part        $part      A role or member.
      * @param Overwrite   $overwrite An overwrite object.
      * @param string|null $reason    Reason for Audit Log.
      *
-     * @throws NoPermissionsException
-     * @throws InvalidOverwriteException
+     * @throws NoPermissionsException    Missing manage_roles permission.
+     * @throws InvalidOverwriteException Overwrite type is not member or role.
      *
-     * @return ExtendedPromiseInterface
+     * @return PromiseInterface
      */
-    public function setOverwrite(Part $part, Overwrite $overwrite, ?string $reason = null): ExtendedPromiseInterface
+    public function setOverwrite(Part $part, Overwrite $overwrite, ?string $reason = null): PromiseInterface
     {
-        if ($this->guild && ! $this->getBotPermissions()->manage_roles) {
-            return reject(new NoPermissionsException('You do not have permission to edit roles in the specified channel.'));
+        if ($this->guild_id && $botperms = $this->getBotPermissions()) {
+            if (! $botperms->manage_roles) {
+                return reject(new NoPermissionsException("You do not have permission to manage roles in the channel {$this->id}."));
+            }
         }
 
         if ($part instanceof Member) {
@@ -344,7 +386,7 @@ class Channel extends Part
         if (! $this->created) {
             $this->attributes['permission_overwrites'][] = $payload;
 
-            return resolve();
+            return resolve(null);
         }
 
         $headers = [];
@@ -356,17 +398,65 @@ class Channel extends Part
     }
 
     /**
-     * Fetches a message object from the Discord servers.
+     * Change category of a channel.
      *
-     * @param string $id The message snowflake.
+     * @param Channel|string|null $category The category channel to set it to (either a Channel part or the channel ID or null for none).
+     * @param int|null            $position The new channel position, not relative to category.
+     * @param string|null         $reason   Reason for Audit Log.
      *
-     * @deprecated 7.0.0 Use `$channel->messages->fetch($id)`.
+     * @return PromiseInterface<self>
      *
-     * @return ExtendedPromiseInterface
+     * @throws \RuntimeException
+     * @throws \InvalidArgumentException
+     * @throws NoPermissionsException    Missing manage_channels permission in either channel.
      */
-    public function getMessage(string $id): ExtendedPromiseInterface
+    public function setCategory($category, ?int $position = null, ?string $reason = null): PromiseInterface
     {
-        return $this->messages->fetch($id);
+        if (! in_array($this->type, [self::TYPE_GUILD_TEXT, self::TYPE_GUILD_VOICE, self::TYPE_GUILD_ANNOUNCEMENT, self::TYPE_GUILD_FORUM])) {
+            return reject(new \RuntimeException('You can only move Text, Voice, Announcement or Forum channel type.'));
+        }
+
+        if ($botperms = $this->getBotPermissions()) {
+            if (! $botperms->manage_channels) {
+                return reject(new NoPermissionsException("You do not have permission to manage the channel {$this->id}."));
+            }
+        }
+
+        if (is_string($category)) {
+            if ($cachedCategory = $this->guild->channels->get('id', $category)) {
+                $category = $cachedCategory;
+            }
+        }
+        if ($category instanceof Channel) {
+            if ($category->type !== self::TYPE_GUILD_CATEGORY) {
+                return reject(new \InvalidArgumentException('You can only move channel into a category.'));
+            }
+
+            if ($botperms = $category->getBotPermissions()) {
+                if (! $botperms->manage_channels) {
+                    return reject(new NoPermissionsException("You do not have permission to manage the category channel {$category->id}."));
+                }
+            }
+
+            $category = $category->id;
+        }
+
+        $payload = ['parent_id' => $category];
+        if (null !== $position) {
+            $payload['position'] = $position;
+        }
+
+        $headers = [];
+        if (isset($reason)) {
+            $headers['X-Audit-Log-Reason'] = $reason;
+        }
+
+        return $this->http->patch(Endpoint::bind(Endpoint::CHANNEL, $this->id), $payload, $headers)->then(function ($response) {
+            $this->parent_id = $response->parent_id;
+            $this->position = $response->position;
+
+            return $this;
+        });
     }
 
     /**
@@ -376,18 +466,20 @@ class Channel extends Part
      * @param string|null   $reason Reason for Audit Log.
      *
      * @throws \RuntimeException
-     * @throws NoPermissionsException
+     * @throws NoPermissionsException Missing move_members permission.
      *
-     * @return ExtendedPromiseInterface
+     * @return PromiseInterface<Member>
      */
-    public function moveMember($member, ?string $reason = null): ExtendedPromiseInterface
+    public function moveMember($member, ?string $reason = null): PromiseInterface
     {
-        if (! $this->allowVoice()) {
+        if (! $this->isVoiceBased()) {
             return reject(new \RuntimeException('You cannot move a member in a text channel.'));
         }
 
-        if (! $this->getBotPermissions()->move_members) {
-            return reject(new NoPermissionsException('You do not have permission to move members in the specified channel.'));
+        if ($botperms = $this->getBotPermissions()) {
+            if (! $botperms->move_members) {
+                return reject(new NoPermissionsException("You do not have permission to move members in the channel {$this->id}."));
+            }
         }
 
         if ($member instanceof Member) {
@@ -408,19 +500,21 @@ class Channel extends Part
      * @param Member|string $member The member to mute. (either a Member part or the member ID)
      * @param string|null   $reason Reason for Audit Log.
      *
-     * @throws \RuntimeException
-     * @throws NoPermissionsException
+     * @throws \RuntimeException      Channel is not voice-based.
+     * @throws NoPermissionsException Missing mute_members permission.
      *
-     * @return ExtendedPromiseInterface
+     * @return PromiseInterface<Member>
      */
-    public function muteMember($member, ?string $reason = null): ExtendedPromiseInterface
+    public function muteMember($member, ?string $reason = null): PromiseInterface
     {
-        if (! $this->allowVoice()) {
+        if (! $this->isVoiceBased()) {
             return reject(new \RuntimeException('You cannot mute a member in a text channel.'));
         }
 
-        if (! $this->getBotPermissions()->mute_members) {
-            return reject(new NoPermissionsException('You do not have permission to mute members in the specified channel.'));
+        if ($botperms = $this->getBotPermissions()) {
+            if (! $botperms->mute_members) {
+                return reject(new NoPermissionsException("You do not have permission to mute members in the channel {$this->id}."));
+            }
         }
 
         if ($member instanceof Member) {
@@ -441,19 +535,21 @@ class Channel extends Part
      * @param Member|string $member The member to unmute. (either a Member part or the member ID)
      * @param string|null   $reason Reason for Audit Log.
      *
-     * @throws \RuntimeException
-     * @throws NoPermissionsException
+     * @throws \RuntimeException      Channel is not voice-based.
+     * @throws NoPermissionsException Missing mute_members permission.
      *
-     * @return ExtendedPromiseInterface
+     * @return PromiseInterface<Member>
      */
-    public function unmuteMember($member, ?string $reason = null): ExtendedPromiseInterface
+    public function unmuteMember($member, ?string $reason = null): PromiseInterface
     {
-        if (! $this->allowVoice()) {
+        if (! $this->isVoiceBased()) {
             return reject(new \RuntimeException('You cannot unmute a member in a text channel.'));
         }
 
-        if (! $this->getBotPermissions()->mute_members) {
-            return reject(new NoPermissionsException('You do not have permission to unmute members in the specified channel.'));
+        if ($botperms = $this->getBotPermissions()) {
+            if (! $botperms->mute_members) {
+                return reject(new NoPermissionsException("You do not have permission to unmute members in the channel {$this->id}."));
+            }
         }
 
         if ($member instanceof Member) {
@@ -469,31 +565,256 @@ class Channel extends Part
     }
 
     /**
+     * Deafens a member in the voice channel.
+     *
+     * @param Member|string $member The member to deafen. (either a Member part or the member ID)
+     * @param string|null   $reason Reason for Audit Log.
+     *
+     * @throws \RuntimeException      Channel is not voice-based.
+     * @throws NoPermissionsException Missing deafen_members permission.
+     *
+     * @return PromiseInterface<Member>
+     */
+    public function deafenMember($member, ?string $reason = null): PromiseInterface
+    {
+        if (! $this->isVoiceBased()) {
+            return reject(new \RuntimeException('You cannot deafen a member in a text channel.'));
+        }
+
+        if ($botperms = $this->getBotPermissions()) {
+            if (! $botperms->deafen_members) {
+                return reject(new NoPermissionsException("You do not have permission to deafen members in the channel {$this->id}."));
+            }
+        }
+
+        if ($member instanceof Member) {
+            $member = $member->id;
+        }
+
+        $headers = [];
+        if (isset($reason)) {
+            $headers['X-Audit-Log-Reason'] = $reason;
+        }
+
+        return $this->http->patch(Endpoint::bind(Endpoint::GUILD_MEMBER, $this->guild_id, $member), ['deaf' => true], $headers);
+    }
+
+    /**
+     * Undeafens a member in the voice channel.
+     *
+     * @param Member|string $member The member to undeafen. (either a Member part or the member ID)
+     * @param string|null   $reason Reason for Audit Log.
+     *
+     * @throws \RuntimeException      Channel is not voice-based.
+     * @throws NoPermissionsException Missing deafen_members permission.
+     *
+     * @return PromiseInterface<Member>
+     */
+    public function undeafenMember($member, ?string $reason = null): PromiseInterface
+    {
+        if (! $this->isVoiceBased()) {
+            return reject(new \RuntimeException('You cannot deafen a member in a text channel.'));
+        }
+
+        if ($botperms = $this->getBotPermissions()) {
+            if (! $botperms->deafen_members) {
+                return reject(new NoPermissionsException("You do not have permission to deafen members in the channel {$this->id}."));
+            }
+        }
+
+        if ($member instanceof Member) {
+            $member = $member->id;
+        }
+
+        $headers = [];
+        if (isset($reason)) {
+            $headers['X-Audit-Log-Reason'] = $reason;
+        }
+
+        return $this->http->patch(Endpoint::bind(Endpoint::GUILD_MEMBER, $this->guild_id, $member), ['deaf' => false], $headers);
+    }
+
+    /**
+     * Sends a soundboard sound to the voice channel.
+     *
+     * @param string      $sound_id        The ID of the soundboard sound to play.
+     * @param string|null $source_guild_id The ID of the guild where the sound originates, if using an external sound.
+     *
+     * @throws \RuntimeException      If the channel is not voice-based, the bot is not connected to the correct voice channel,
+     *                                or the bot is deafened, self-deafened, muted, or suppressed.
+     * @throws NoPermissionsException If the bot lacks the required permissions to send soundboard sounds or use external sounds.
+     *
+     * @return PromiseInterface
+     *
+     * @since 10.11.3
+     */
+    public function sendSoundboardSound(string $sound_id, ?string $source_guild_id = null): PromiseInterface
+    {
+        if (! $this->isVoiceBased()) {
+            return reject(new \RuntimeException('You cannot send soundboard sounds in a text channel.'));
+        }
+
+        if ($botperms = $this->getBotPermissions()) {
+            if (! $botperms->speak || ! $botperms->use_soundboard) {
+                return reject(new NoPermissionsException("You do not have permission to send soundboard sounds in the channel {$this->id}."));
+            }
+        }
+
+        if ($this->guild !== null) {
+            if ($member = $this->guild->members->get('id', $this->discord->id)) {
+                if (! $voiceChannel = $member->getVoiceChannel()) {
+                    return reject(new \RuntimeException('Bot must be connected to a voice channel to send soundboard sounds.'));
+                }
+                if ($voiceChannel->id !== $this->id) {
+                    return reject(new \RuntimeException("Bot must be connected to the voice channel {$this->id} to send it soundboard sounds."));
+                }
+                if ($member->deaf || $member->mute) { // Member can also not be self-muted or suppressed
+                    return reject(new \RuntimeException('Bot must be connected to the voice channel and not deafened, muted, or suppressed to send soundboard sounds.'));
+                }
+            }
+        }
+
+        $payload = [
+            'sound_id' => $sound_id,
+        ];
+
+        if ($source_guild_id !== null) {
+            if ($botperms) {
+                if ($this->guild_id !== $source_guild_id) {
+                    if (! $botperms->use_external_sounds) {
+                        return reject(new NoPermissionsException("You do not have permission to use external sounds in the channel {$this->id}."));
+                    }
+                }
+            }
+            $payload['source_guild_id'] = $source_guild_id;
+        }
+
+        return $this->http->post(Endpoint::bind(Endpoint::CHANNEL_SEND_SOUNDBOARD_SOUND, $this->id), $payload);
+    }
+
+    /**
+     * Sets the voice channel status string for this channel.
+     *
+     * @link https://docs.discord.com/developers/resources/channel#set-voice-channel-status
+     *
+     * @param string|null $status The status string to set (up to 500 characters). Use null to clear.
+     * @param string|null $reason Reason for Audit Log.
+     *
+     * @throws \RuntimeException      If the channel is not voice-based.
+     * @throws NoPermissionsException If the bot lacks the required permissions.
+     *
+     * @return PromiseInterface
+     *
+     * @since 10.48.0
+     */
+    public function setVoiceChannelStatus(?string $status = null, ?string $reason = null): PromiseInterface
+    {
+        if (! $this->isVoiceBased()) {
+            return reject(new \RuntimeException('You cannot set a voice channel status on a non-voice channel.'));
+        }
+
+        if ($this->guild !== null) {
+            if ($botperms = $this->getBotPermissions()) {
+                // If the bot is not connected to the voice channel, MANAGE_CHANNELS is required.
+                $connected = false;
+                if ($member = $this->guild->members->get('id', $this->discord->id)) {
+                    if ($voiceChannel = $member->getVoiceChannel()) {
+                        if ($voiceChannel->id === $this->id) {
+                            $connected = true;
+                        }
+                    }
+                }
+
+                if (! $connected && ! $botperms->manage_channels) {
+                    return reject(new NoPermissionsException("You do not have permission to set the voice channel status for the channel {$this->id}."));
+                }
+
+                if (! $botperms->set_voice_channel_status) {
+                    return reject(new NoPermissionsException("You do not have permission to set the voice channel status for the channel {$this->id}."));
+                }
+            }
+        }
+
+        $payload = ['status' => $status];
+
+        $headers = [];
+        if (isset($reason)) {
+            $headers['X-Audit-Log-Reason'] = $reason;
+        }
+
+        return $this->http->put(Endpoint::bind(Endpoint::CHANNEL_VOICE_STATUS, $this->id), $payload, $headers);
+    }
+
+    /**
+     * Follow an Announcement Channel to send messages to a target channel.
+     *
+     * Requires the MANAGE_WEBHOOKS permission in the target channel.
+     *
+     * Returns a followed channel object. Fires a Webhooks Update Gateway event for the target channel.
+     *
+     * @link https://docs.discord.com/developers/resources/channel#followed-channel-object
+     *
+     * @param string $webhookChannelId ID of the channel to receive crossposted messages.
+     *
+     * @return PromiseInterface<array{channel: Channel|int, webhook: int}>
+     *
+     * @since 10.46.0
+     */
+    public function follow(string $webhookChannelId): PromiseInterface
+    {
+        $payload = ['webhook_channel_id' => $webhookChannelId];
+
+        return $this->http->post(Endpoint::bind(Endpoint::CHANNEL_FOLLOW, $this->id), $payload)->then(
+            fn ($response) => [
+                'channel' => $this->discord->getChannel($response->channel_id) ?? $response->channel_id,
+                'webhook' => $response->webhook_id,
+            ]
+        );
+    }
+
+    /**
      * Creates an invite for the channel.
      *
-     * @see https://discord.com/developers/docs/resources/channel#create-channel-invite
+     * @link https://docs.discord.com/developers/resources/channel#create-channel-invite
      *
-     * @param array  $options                          An array of options. All fields are optional.
-     * @param int    $options['max_age']               The time that the invite will be valid in seconds.
-     * @param int    $options['max_uses']              The amount of times the invite can be used.
-     * @param bool   $options['temporary']             Whether the invite is for temporary membership.
-     * @param bool   $options['unique']                Whether the invite code should be unique (useful for creating many unique one time use invites).
-     * @param int    $options['target_type']           The type of target for this voice channel invite.
-     * @param string $options['target_user_id']        The id of the user whose stream to display for this invite, required if target_type is `Invite::TARGET_TYPE_STREAM`, the user must be streaming in the channel.
-     * @param string $options['target_application_id'] The id of the embedded application to open for this invite, required if target_type is `Invite::TARGET_TYPE_EMBEDDED_APPLICATION`, the application must have the EMBEDDED flag.
+     * @param array       $options                          An array of options. All fields are optional.
+     * @param int         $options['max_age']               The time that the invite will be valid in seconds.
+     * @param int         $options['max_uses']              The amount of times the invite can be used.
+     * @param bool        $options['temporary']             Whether the invite is for temporary membership.
+     * @param bool        $options['unique']                Whether the invite code should be unique (useful for creating many unique one time use invites).
+     * @param int         $options['target_type']           The type of target for this voice channel invite.
+     * @param string      $options['target_user_id']        The id of the user whose stream to display for this invite, required if target_type is `Invite::TARGET_TYPE_STREAM`, the user must be streaming in the channel.
+     * @param string      $options['target_user_ids']       An array of IDs of all users able to see and accept this invite. Max of 1000 IDs.
+     * @param string      $options['target_application_id'] The id of the embedded application to open for this invite, required if target_type is `Invite::TARGET_TYPE_EMBEDDED_APPLICATION`, the application must have the EMBEDDED flag.
+     * @param object      $options['target_users_file']     (TODO) A csv file with a single column of user IDs for all the users able to accept this invite. Requires `multipart/form-data` as the content type with other parameters as form fields in the multipart body. Uploading a file with invalid user IDs will result in a 400 with the invalid IDs described. Duplicate user IDs in the file will be ignored.
+     * @param string      $options['payload_json']          JSON-encoded body of non-file params, only for `multipart/form-data` requests.
+     * @param string[]    $options['role_ids']              The role ID(s) for roles in the guild given to the users that accept this invite. Requires the `MANAGE_ROLES` permission and cannot assign roles with higher permissions than the sender.
+     * @param string|null $reason                           Reason for Audit Log.
      *
-     * @throws NoPermissionsException
+     * @throws NoPermissionsException Missing create_instant_invite permission.
      *
-     * @return ExtendedPromiseInterface<Invite>
+     * @return PromiseInterface<Invite>
      */
-    public function createInvite($options = []): ExtendedPromiseInterface
+    public function createInvite($options = [], ?string $reason = null): PromiseInterface
     {
-        if (! $this->allowInvite()) {
+        if (! $this->canInvite()) {
             return reject(new \RuntimeException('You cannot create invite in this type of channel.'));
         }
 
-        if (! $this->getBotPermissions()->create_instant_invite) {
-            return reject(new NoPermissionsException('You do not have permission to create an invite for the specified channel.'));
+        if ($botperms = $this->getBotPermissions()) {
+            if (! $botperms->create_instant_invite) {
+                return reject(new NoPermissionsException("You do not have permission to create instant invite in the channel {$this->id}."));
+            }
+            if (isset($options['role_ids'])) {
+                if (! $botperms->manage_roles) {
+                    return reject(new NoPermissionsException("You do not have permission to manage roles in the channel {$this->id}."));
+                }
+            }
+        }
+
+        // target_user_ids and target_users_file are mutually exclusive, only one can be sent at a time.
+        if (isset($options['target_user_ids'])) {
+            unset($options['target_users_file']);
         }
 
         $resolver = new OptionsResolver();
@@ -505,306 +826,295 @@ class Channel extends Part
                 'unique',
                 'target_type',
                 'target_user_id',
+                'target_user_ids',
                 'target_application_id',
+                'target_users_file',
+                'payload_json',
+                'role_ids',
             ])
             ->setAllowedTypes('max_age', 'int')
+            ->setAllowedValues('max_age', fn ($value) => ($value >= 0 && $value <= 604800))
             ->setAllowedTypes('max_uses', 'int')
+            ->setAllowedValues('max_uses', fn ($value) => ($value >= 0 && $value <= 100))
             ->setAllowedTypes('temporary', 'bool')
             ->setAllowedTypes('unique', 'bool')
             ->setAllowedTypes('target_type', 'int')
             ->setAllowedTypes('target_user_id', ['string', 'int'])
+            ->setAllowedTypes('target_user_ids', 'array')
             ->setAllowedTypes('target_application_id', ['string', 'int'])
-            ->setAllowedValues('max_age', range(0, 604800))
-            ->setAllowedValues('max_uses', range(0, 100));
+            ->setAllowedTypes('payload_json', 'string')
+            ->setAllowedTypes('role_ids', 'array');
 
         $options = $resolver->resolve($options);
 
-        return $this->http->post(Endpoint::bind(Endpoint::CHANNEL_INVITES, $this->id), $options)
-            ->then(function ($response) {
-                return $this->factory->create(Invite::class, $response, true);
-            });
-    }
-
-    /**
-     * Bulk deletes an array of messages.
-     *
-     * @see https://discord.com/developers/docs/resources/channel#bulk-delete-messages
-     *
-     * @param array|Traversable $messages An array of messages to delete.
-     * @param string|null       $reason   Reason for Audit Log (only for bulk messages).
-     *
-     * @throws \UnexpectedValueException
-     *
-     * @return ExtendedPromiseInterface
-     */
-    public function deleteMessages($messages, ?string $reason = null): ExtendedPromiseInterface
-    {
-        if (! is_array($messages) && ! ($messages instanceof Traversable)) {
-            return reject(new \UnexpectedValueException('$messages must be an array or implement Traversable.'));
-        }
-
-        $headers = $promises = $messagesBulk = $messagesSingle = [];
+        $headers = [];
         if (isset($reason)) {
             $headers['X-Audit-Log-Reason'] = $reason;
         }
 
-        foreach ($messages as $message) {
-            if ($message instanceof Message) {
-                $message = $message->id;
-            }
+        return $this->http->post(Endpoint::bind(Endpoint::CHANNEL_INVITES, $this->id), $options, $headers)
+            ->then(function ($response) {
+                /** @var ?Invite */
+                if (! $invitePart = $this->invites->get('code', $response->code)) {
+                    /** @var Invite */
+                    $invitePart = $this->invites->create($response, true);
+                    $this->invites->pushItem($invitePart);
+                }
 
-            if ($this->is_private || getSnowflakeTimestamp($message) < time() - 1209600) {
-                $messagesSingle[] = $message;
-            } else {
-                $messagesBulk[] = $message;
-            }
-        }
-
-        while (count($messagesBulk) > 1) {
-            $promises[] = $this->http->post(Endpoint::bind(Endpoint::CHANNEL_MESSAGES_BULK_DELETE, $this->id), ['messages' => array_slice($messagesBulk, 0, 100)], $headers);
-            $messagesBulk = array_slice($messagesBulk, 100);
-        }
-
-        $messagesSingle = array_merge($messagesSingle, $messagesBulk);
-
-        foreach ($messagesSingle as $message) {
-            $promises[] = $this->http->delete(Endpoint::bind(Endpoint::CHANNEL_MESSAGE, $this->id, $message));
-        }
-
-        return all($promises);
+                return $invitePart;
+            });
     }
 
     /**
      * Deletes a given number of messages, in order of time sent.
      *
-     * @see https://discord.com/developers/docs/resources/channel#bulk-delete-messages
+     * @link https://docs.discord.com/developers/resources/channel#bulk-delete-messages
      *
      * @param int         $value
      * @param string|null $reason Reason for Audit Log (only for bulk messages).
      *
-     * @return ExtendedPromiseInterface
+     * @throws NoPermissionsException Missing manage_messages permission.
+     *
+     * @return PromiseInterface
      */
-    public function limitDelete(int $value, ?string $reason = null): ExtendedPromiseInterface
+    public function limitDelete(int $value, ?string $reason = null): PromiseInterface
     {
-        return $this->getMessageHistory(['limit' => $value])->then(function ($messages) use ($reason) {
-            return $this->deleteMessages($messages, $reason);
-        });
+        if ($botperms = $this->getBotPermissions()) {
+            if (! $botperms->manage_messages) {
+                return reject(new NoPermissionsException("You do not have permission to delete messages in the channel {$this->id}."));
+            }
+        }
+
+        return $this->getMessageHistory(['limit' => $value, 'cache' => false])->then(fn ($messages) => $this->deleteMessages($messages, $reason));
     }
 
     /**
-     * Fetches message history.
+     * Delete a channel, or close a private message.
      *
-     * @see https://discord.com/developers/docs/resources/channel#get-channel-messages
+     * Deleting a category does not delete its child channels; they will have their parent_id removed and a Channel Update Gateway event will fire for each of them.
+     * For Community guilds, the Rules or Guidelines channel and the Community Updates channel cannot be deleted.
      *
-     * @param array $options
+     * @link https://docs.discord.com/developers/resources/channel#deleteclose-channel
      *
-     * @throws NoPermissionsException
-     * @throws \RangeException
+     * @param string|null $reason Reason for Audit Log.
      *
-     * @return ExtendedPromiseInterface<Collection<Message>>
+     * @return PromiseInterface<Channel>
+     *
+     * @throws NoPermissionsException Missing manage_channels permission.
+     *
+     * @since 10.35.0
      */
-    public function getMessageHistory(array $options): ExtendedPromiseInterface
+    public function delete(?string $reason = null): PromiseInterface
     {
-        if (! $this->is_private && ! $this->getBotPermissions()->read_message_history) {
-            return reject(new NoPermissionsException('You do not have permission to read the specified channel\'s message history.'));
-        }
-
-        $resolver = new OptionsResolver();
-        $resolver->setDefaults(['limit' => 100, 'cache' => true]);
-        $resolver->setDefined(['before', 'after', 'around']);
-        $resolver->setAllowedTypes('before', [Message::class, 'string']);
-        $resolver->setAllowedTypes('after', [Message::class, 'string']);
-        $resolver->setAllowedTypes('around', [Message::class, 'string']);
-        $resolver->setAllowedValues('limit', range(1, 100));
-
-        $options = $resolver->resolve($options);
-        if (isset($options['before'], $options['after']) ||
-            isset($options['before'], $options['around']) ||
-            isset($options['around'], $options['after'])) {
-            return reject(new \RangeException('Can only specify one of before, after and around.'));
-        }
-
-        $endpoint = Endpoint::bind(Endpoint::CHANNEL_MESSAGES, $this->id);
-        $endpoint->addQuery('limit', $options['limit']);
-
-        if (isset($options['before'])) {
-            $endpoint->addQuery('before', $options['before'] instanceof Message ? $options['before']->id : $options['before']);
-        }
-        if (isset($options['after'])) {
-            $endpoint->addQuery('after', $options['after'] instanceof Message ? $options['after']->id : $options['after']);
-        }
-        if (isset($options['around'])) {
-            $endpoint->addQuery('around', $options['around'] instanceof Message ? $options['around']->id : $options['around']);
-        }
-
-        return $this->http->get($endpoint)->then(function ($responses) {
-            $messages = new Collection();
-
-            foreach ($responses as $response) {
-                if (! $message = $this->messages->get('id', $response->id)) {
-                    $message = $this->factory->create(Message::class, $response, true);
+        if ($this->user_id !== $this->discord->id) {
+            if ($botperms = $this->getBotPermissions()) {
+                if (! $botperms->manage_channels) {
+                    return reject(new NoPermissionsException("You do not have permission to delete channel {$this->id}."));
                 }
-                $messages->pushItem($message);
             }
-
-            return $messages;
-        });
-    }
-
-    /**
-     * Adds a message to the channels pinboard.
-     *
-     * @see https://discord.com/developers/docs/resources/channel#pin-message
-     *
-     * @param Message     $message The message to pin.
-     * @param string|null $reason  Reason for Audit Log.
-     *
-     * @throws NoPermissionsException
-     * @throws \RuntimeException
-     *
-     * @return ExtendedPromiseInterface<Message>
-     */
-    public function pinMessage(Message $message, ?string $reason = null): ExtendedPromiseInterface
-    {
-        if (! $this->is_private && ! $this->getBotPermissions()->manage_messages) {
-            return reject(new NoPermissionsException('You do not have permission to pin messages in the specified channel.'));
         }
 
-        if ($message->pinned) {
-            return reject(new \RuntimeException('This message is already pinned.'));
-        }
-
-        if ($message->channel_id != $this->id) {
-            return reject(new \RuntimeException('You cannot pin a message to a different channel.'));
-        }
-
-        $headers = [];
-        if (isset($reason)) {
-            $headers['X-Audit-Log-Reason'] = $reason;
-        }
-
-        return $this->http->put(Endpoint::bind(Endpoint::CHANNEL_PIN, $this->id, $message->id), null, $headers)->then(function () use (&$message) {
-            $message->pinned = true;
-
-            return $message;
-        });
-    }
-
-    /**
-     * Removes a message from the channels pinboard.
-     *
-     * @see https://discord.com/developers/docs/resources/channel#unpin-message
-     *
-     * @param Message     $message The message to un-pin.
-     * @param string|null $reason  Reason for Audit Log.
-     *
-     * @throws NoPermissionsException
-     * @throws \RuntimeException
-     *
-     * @return ExtendedPromiseInterface
-     */
-    public function unpinMessage(Message $message, ?string $reason = null): ExtendedPromiseInterface
-    {
-        if (! $this->is_private && ! $this->getBotPermissions()->manage_messages) {
-            return reject(new NoPermissionsException('You do not have permission to unpin messages in the specified channel.'));
-        }
-
-        if (! $message->pinned) {
-            return reject(new \RuntimeException('This message is not pinned.'));
-        }
-
-        if ($message->channel_id != $this->id) {
-            return reject(new \RuntimeException('You cannot un-pin a message from a different channel.'));
-        }
-
-        $headers = [];
-        if (isset($reason)) {
-            $headers['X-Audit-Log-Reason'] = $reason;
-        }
-
-        return $this->http->delete(Endpoint::bind(Endpoint::CHANNEL_PIN, $this->id, $message->id), null, $headers)->then(function () use (&$message) {
-            $message->pinned = false;
-
-            return $message;
-        });
-    }
-
-    /**
-     * Returns the channels invites.
-     *
-     * @see https://discord.com/developers/docs/resources/channel#get-channel-invites
-     *
-     * @deprecated 7.1.0 Use `$channel->invites->freshen()`
-     *
-     * @return ExtendedPromiseInterface<Collection<Invite>>
-     */
-    public function getInvites(): ExtendedPromiseInterface
-    {
-        return $this->http->get(Endpoint::bind(Endpoint::CHANNEL_INVITES, $this->id))->then(function ($response) {
-            $invites = new Collection();
-
-            foreach ($response as $invite) {
-                $invites->pushItem($this->factory->create(Invite::class, $invite, true));
-            }
-
-            return $invites;
-        });
+        return $this->messages->delete($this, $reason);
     }
 
     /**
      * Sets the permission overwrites attribute.
      *
-     * @param array $overwrites
+     * @param ?array $overwrites
      */
-    protected function setPermissionOverwritesAttribute(array $overwrites): void
+    protected function setPermissionOverwritesAttribute(?array $overwrites): void
     {
-        $this->attributes['permission_overwrites'] = $overwrites;
-
-        if (! is_null($overwrites)) {
+        if ($overwrites) {
+            $overwritesDiscrim = $this->overwrites->discrim;
+            $overwriteKeys = [];
             foreach ($overwrites as $overwrite) {
                 $overwrite = (array) $overwrite;
-                $overwrite['channel_id'] = $this->id;
+                $overwriteKeys[(string) $overwrite[$overwritesDiscrim]] = true;
+                /** @var ?Overwrite */
+                if ($overwritePart = $this->overwrites->offsetGet($overwrite[$overwritesDiscrim])) {
+                    $overwritePart->fill($overwrite);
+                } else {
+                    /** @var Overwrite */
+                    $overwritePart = $this->overwrites->create($overwrite, $this->created);
+                    $overwritePart->created = &$this->created;
+                }
+                $this->overwrites->pushItem($overwritePart);
+            }
 
-                $this->overwrites->pushItem($this->factory->create(Overwrite::class, $overwrite, true));
+            foreach ($this->overwrites->keys() as $key) {
+                if (array_key_exists((string) $key, $overwriteKeys)) {
+                    continue;
+                }
+
+                $this->overwrites->pull($key);
+            }
+        } else {
+            if (null === nowait($this->overwrites->cache->clear())) {
+                foreach ($this->overwrites->keys() as $key) {
+                    $this->overwrites->offsetUnset($key);
+                }
             }
         }
+
+        $this->attributes['permission_overwrites'] = $overwrites;
+    }
+
+    /**
+     * Gets the permission overwrites attribute.
+     *
+     * @return ?array $overwrites
+     */
+    protected function getPermissionOverwritesAttribute(): ?array
+    {
+        $overwrites = [];
+
+        /** @var Overwrite */
+        foreach ($this->overwrites as $overwrite) {
+            $overwrites[] = $overwrite->getRawAttributes();
+        }
+
+        return ! empty($overwrites) ? $overwrites : ($this->attributes['permission_overwrites'] ?? null);
+    }
+
+    /**
+     * Gets the available tags attribute.
+     *
+     * @return ExCollectionInterface<Tag>|Tag[] Available forum tags.
+     *
+     * @since 7.4.0
+     */
+    protected function getAvailableTagsAttribute(): ExCollectionInterface
+    {
+        return $this->attributeCollectionHelper('available_tags', Tag::class);
+    }
+
+    /**
+     * Gets the default reaction emoji attribute.
+     *
+     * @return Reaction|null Default forum reaction emoji.
+     *
+     * @since 7.4.0
+     */
+    protected function getDefaultReactionEmojiAttribute(): ?Reaction
+    {
+        return $this->attributePartHelper('default_reaction_emoji', Reaction::class);
     }
 
     /**
      * Starts a thread in the channel.
      *
-     * @see https://discord.com/developers/docs/resources/channel#start-thread-without-message
+     * @link https://docs.discord.com/developers/resources/channel#start-thread-without-message
+     * @link https://docs.discord.com/developers/resources/channel#start-thread-in-forum-channel
      *
-     * @param string      $name                  The name of the thread.
-     * @param bool        $private               Whether the thread should be private. cannot start a private thread in a news channel channel.
-     * @param int         $auto_archive_duration Number of minutes of inactivity until the thread is auto-archived. one of 60, 1440, 4320, 10080.
-     * @param string|null $reason                Reason for Audit Log.
+     * @param array          $options                          Thread params.
+     * @param bool           $options['private']               Whether the thread should be private. Cannot start a private thread in an announcement channel. Ignored in forum channel.
+     * @param string         $options['name']                  The name of the thread.
+     * @param int|null       $options['auto_archive_duration'] Number of minutes of inactivity until the thread is auto-archived. one of 60, 1440, 4320, 10080.
+     * @param bool|null      $options['invitable']             Whether non-moderators can add other non-moderators to a thread; only available when creating a private thread.
+     * @param ?int|null      $options['rate_limit_per_user']   Amount of seconds a user has to wait before sending another message (0-21600).
+     * @param MessageBuilder $options['message']               Contents of the first message in the forum thread.
+     * @param string[]|null  $options['applied_tags']          The IDs of the set of tags that have been applied to a thread in a forum channel, limited to 5.
+     * @param string|null    $reason                           Reason for Audit Log.
      *
      * @throws \RuntimeException
-     * @throws \UnexpectedValueException
+     * @throws NoPermissionsException Missing various permissions:
+     *                                create_private_threads when creating a private thread.
+     *                                create_public_threads when creating a public thread.
+     *                                send_messages when creating a forum post.
      *
-     * @return ExtendedPromiseInterface<Thread>
+     * @return PromiseInterface<Thread>
+     *
+     * @since 10.0.0 Arguments for `$name`, `$private` and `$auto_archive_duration` are now inside `$options`
      */
-    public function startThread(string $name, bool $private = false, int $auto_archive_duration = 1440, ?string $reason = null): ExtendedPromiseInterface
+    public function startThread(array|string $options, string|bool|null $reason = null, int $_auto_archive_duration = 1440, ?string $_reason = null): PromiseInterface
     {
-        if ($private && ! $this->guild->feature_private_threads) {
-            return reject(new \RuntimeException('Guild does not have access to private threads.'));
+        // Old v7 signature
+        if (is_string($options)) {
+            $options = [
+                'name' => $options,
+                'auto_archive_duration' => $_auto_archive_duration,
+            ];
+            if (is_bool($reason)) {
+                $options['private'] = $reason;
+            }
+            $reason = $_reason;
         }
 
-        if ($this->type == Channel::TYPE_NEWS) {
-            if ($private) {
-                return reject(new \RuntimeException('You cannot start a private thread within a news channel.'));
+        $resolver = new OptionsResolver();
+        $resolver
+            ->setDefined([
+                'name',
+                'auto_archive_duration',
+                'rate_limit_per_user',
+            ])
+            ->setAllowedTypes('name', 'string')
+            ->setAllowedTypes('auto_archive_duration', 'int')
+            ->setAllowedTypes('rate_limit_per_user', ['null', 'int'])
+            ->setAllowedValues('auto_archive_duration', fn ($value) => in_array($value, [60, 1440, 4320, 10080]))
+            ->setAllowedValues('rate_limit_per_user', fn ($value) => $value >= 0 && $value <= 21600)
+            ->setRequired('name');
+
+        $botperms = $this->getBotPermissions();
+
+        if ($this->type === self::TYPE_GUILD_FORUM) {
+            $resolver
+                ->setDefined([
+                    'message',
+                    'applied_tags',
+                ])
+                ->setAllowedTypes('message', [MessageBuilder::class])
+                ->setAllowedTypes('applied_tags', 'array')
+                ->setRequired('message')
+                ->setNormalizer('applied_tags', function ($options, $values) {
+                    foreach ($values as &$value) {
+                        if ($value instanceof Tag) {
+                            $value = $value->id;
+                        }
+                    }
+
+                    return $values;
+                });
+
+            $options = $resolver->resolve($options);
+
+            if ($botperms && ! $botperms->send_messages) {
+                return reject(new NoPermissionsException("You do not have permission to create forum posts in the channel {$this->id}."));
             }
 
-            $type = Channel::TYPE_NEWS_THREAD;
-        } elseif ($this->type == Channel::TYPE_TEXT) {
-            $type = $private ? Channel::TYPE_PRIVATE_THREAD : Channel::TYPE_PUBLIC_THREAD;
+            $options['type'] = self::TYPE_PUBLIC_THREAD;
         } else {
-            return reject(new \RuntimeException('You cannot start a thread in this type of channel.'));
-        }
+            $resolver
+                ->setDefined([
+                    'private',
+                    'invitable',
+                ])
+                ->setAllowedTypes('private', 'bool')
+                ->setAllowedTypes('invitable', 'bool')
+                ->setDefaults(['private' => false]);
 
-        if (! in_array($auto_archive_duration, [60, 1440, 4320, 10080])) {
-            return reject(new \UnexpectedValueException('`auto_archive_duration` must be one of 60, 1440, 4320, 10080.'));
+            $options = $resolver->resolve($options);
+
+            if ($options['private']) {
+                if ($botperms && ! $botperms->create_public_threads) {
+                    return reject(new NoPermissionsException("You do not have permission to create public threads in the channel {$this->id}."));
+                }
+            } else {
+                if ($botperms && ! $botperms->create_private_threads) {
+                    return reject(new NoPermissionsException("You do not have permission to create private threads in the channel {$this->id}."));
+                }
+            }
+
+            if ($this->type === self::TYPE_GUILD_ANNOUNCEMENT) {
+                if ($options['private']) {
+                    return reject(new \RuntimeException('You cannot start a private thread within an announcement channel.'));
+                }
+
+                $options['type'] = self::TYPE_ANNOUNCEMENT_THREAD;
+            } elseif ($this->type === self::TYPE_GUILD_TEXT) {
+                $options['type'] = $options['private'] ? self::TYPE_PRIVATE_THREAD : self::TYPE_PUBLIC_THREAD;
+            } else {
+                return reject(new \RuntimeException('You cannot start a thread in this type of channel.'));
+            }
         }
 
         $headers = [];
@@ -812,321 +1122,318 @@ class Channel extends Part
             $headers['X-Audit-Log-Reason'] = $reason;
         }
 
-        return $this->http->post(Endpoint::bind(Endpoint::CHANNEL_THREADS, $this->id), [
-            'name' => $name,
-            'auto_archive_duration' => $auto_archive_duration,
-            'type' => $type,
-        ], $headers)->then(function ($response) {
-            return $this->factory->create(Thread::class, $response, true);
-        });
-    }
+        unset($options['private']);
 
-    /**
-     * Sends a message to the channel.
-     *
-     * Takes a `MessageBuilder` or content of the message for the first parameter. If the first parameter
-     * is an instance of `MessageBuilder`, the rest of the arguments are disregarded.
-     *
-     * @see https://discord.com/developers/docs/resources/channel#create-message
-     *
-     * @param MessageBuilder|string $message          The message builder that should be converted into a message, or the string content of the message.
-     * @param bool                  $tts              Whether the message is TTS.
-     * @param Embed|array|null      $embed            An embed object or array to send in the message.
-     * @param array|null            $allowed_mentions Allowed mentions object for the message.
-     * @param Message|null          $replyTo          Sends the message as a reply to the given message instance.
-     *
-     * @throws \RuntimeException
-     * @throws NoPermissionsException
-     *
-     * @return ExtendedPromiseInterface<Message>
-     */
-    public function sendMessage($message, bool $tts = false, $embed = null, $allowed_mentions = null, ?Message $replyTo = null): ExtendedPromiseInterface
-    {
-        // Backwards compatible support for old `sendMessage` function signature.
-        if (! ($message instanceof MessageBuilder)) {
-            $message = MessageBuilder::new()
-                ->setContent($message);
+        return (function () use ($options, $headers) {
+            if (isset($options['message']) && $options['message']->requiresMultipart()) {
+                /** @var Multipart */
+                $multipart = $options['message']->toMultipart(false);
+                $multipart->add([
+                    'name' => 'payload_json',
+                    'content' => json_encode($options),
+                    'headers' => [
+                        'Content-Type' => 'application/json',
+                    ],
+                ]);
 
-            if ($tts) {
-                $message->setTts(true);
+                return $this->http->post(Endpoint::bind(Endpoint::CHANNEL_THREADS, $this->id), (string) $multipart, $multipart->getHeaders() + $headers);
             }
 
-            if ($embed) {
-                $message->addEmbed($embed);
-            }
-
-            if ($allowed_mentions) {
-                $message->setAllowedMentions($allowed_mentions);
-            }
-
-            if ($replyTo) {
-                $message->setReplyTo($replyTo);
-            }
-        }
-
-        if (! $this->allowText()) {
-            return reject(new \RuntimeException('You can only send messages to text channels.'));
-        }
-
-        if (! $this->is_private) {
-            $botperms = $this->getBotPermissions();
-
-            if (! $botperms->send_messages) {
-                return reject(new NoPermissionsException('You do not have permission to send messages in the specified channel.'));
-            }
-
-            if ($message->getTts() && ! $botperms->send_tts_messages) {
-                return reject(new NoPermissionsException('You do not have permission to send tts messages in the specified channel.'));
-            }
-
-            if ($message->numFiles() > 0 && ! $botperms->attach_files) {
-                return reject(new NoPermissionsException('You do not have permission to send files in the specified channel.'));
-            }
-        }
-
-        return (function () use ($message) {
-            if ($message->requiresMultipart()) {
-                $multipart = $message->toMultipart();
-
-                return $this->http->post(Endpoint::bind(Endpoint::CHANNEL_MESSAGES, $this->id), (string) $multipart, $multipart->getHeaders());
-            }
-
-            return $this->http->post(Endpoint::bind(Endpoint::CHANNEL_MESSAGES, $this->id), $message);
+            return $this->http->post(Endpoint::bind(Endpoint::CHANNEL_THREADS, $this->id), $options, $headers);
         })()->then(function ($response) {
-            // Workaround for sendMessage() no guild_id
-            if ($this->guild_id && ! isset($response->guild_id)) {
-                $response->guild_id = $this->guild_id;
+            /** @var ?Thread */
+            if ($threadPart = $this->threads->offsetGet($response->id)) {
+                $threadPart->fill((array) $response);
+            } else {
+                /** @var Thread */
+                $threadPart = $this->threads->create($response, true);
             }
-
-            return $this->factory->create(Message::class, $response, true);
-        });
-    }
-
-    /**
-     * Edit a message in the channel.
-     *
-     * @see https://discord.com/developers/docs/resources/channel#edit-message
-     *
-     * @param Message        $message The message to update.
-     * @param MessageBuilder $message Contains the new contents of the message. Note that fields not specified in the builder will not be overwritten.
-     *
-     * @deprecated 7.0.0 Use `Message::edit` instead
-     *
-     * @return ExtendedPromiseInterface<Message>
-     */
-    public function editMessage(Message $message, MessageBuilder $builder): ExtendedPromiseInterface
-    {
-        return $message->edit($builder);
-    }
-
-    /**
-     * Sends an embed to the channel.
-     *
-     * @see Channel::sendMessage()
-     *
-     * @param Embed $embed Embed to send.
-     *
-     * @return ExtendedPromiseInterface<Message>
-     */
-    public function sendEmbed(Embed $embed): ExtendedPromiseInterface
-    {
-        return $this->sendMessage(MessageBuilder::new()
-            ->addEmbed($embed));
-    }
-
-    /**
-     * Sends a file to the channel.
-     *
-     * @see Channel::sendMessage()
-     *
-     * @param string      $filepath The path to the file to be sent.
-     * @param string|null $filename The name to send the file as.
-     * @param string|null $content  Message content to send with the file.
-     * @param bool        $tts      Whether to send the message with TTS.
-     *
-     * @deprecated 7.0.0 Use `Channel::sendMessage` to send files.
-     *
-     * @return ExtendedPromiseInterface<Message>
-     */
-    public function sendFile(string $filepath, ?string $filename = null, ?string $content = null, bool $tts = false): ExtendedPromiseInterface
-    {
-        $builder = MessageBuilder::new()
-            ->setTts($tts)
-            ->addFile($filepath, $filename);
-
-        if ($content) {
-            $builder->setContent($content);
-        }
-
-        return $this->sendMessage($builder);
-    }
-
-    /**
-     * Broadcasts that you are typing to the channel. Lasts for 5 seconds.
-     *
-     * @see https://discord.com/developers/docs/resources/channel#trigger-typing-indicator
-     *
-     * @throws \RuntimeException
-     *
-     * @return ExtendedPromiseInterface
-     */
-    public function broadcastTyping(): ExtendedPromiseInterface
-    {
-        if (! $this->allowText()) {
-            return reject(new \RuntimeException('You cannot broadcast typing to a voice channel.'));
-        }
-
-        return $this->http->post(Endpoint::bind(Endpoint::CHANNEL_TYPING, $this->id));
-    }
-
-    /**
-     * Creates a message collector for the channel.
-     *
-     * @param callable $filter           The filter function. Returns true or false.
-     * @param array    $options
-     * @param int      $options['time']  Time in milliseconds until the collector finishes or false.
-     * @param int      $options['limit'] The amount of messages allowed or false.
-     *
-     * @return ExtendedPromiseInterface<Collection<Message>>
-     */
-    public function createMessageCollector(callable $filter, array $options = []): ExtendedPromiseInterface
-    {
-        $deferred = new Deferred();
-        $messages = new Collection([], null, null);
-        $timer = null;
-
-        $options = array_merge([
-            'time' => false,
-            'limit' => false,
-        ], $options);
-
-        $eventHandler = function (Message $message) use (&$eventHandler, $filter, $options, &$messages, &$deferred, &$timer) {
-            if ($message->channel_id != $this->id) {
-                return;
-            }
-            // Reject messages not in this channel
-            $filterResult = call_user_func_array($filter, [$message]);
-
-            if ($filterResult) {
-                $messages->pushItem($message);
-
-                if ($options['limit'] !== false && sizeof($messages) >= $options['limit']) {
-                    $this->discord->removeListener(Event::MESSAGE_CREATE, $eventHandler);
-                    $deferred->resolve($messages);
-
-                    if (! is_null($timer)) {
-                        $this->discord->getLoop()->cancelTimer($timer);
-                    }
+            $this->threads->pushItem($threadPart);
+            if ($messageId = ($response->message->id ?? null)) {
+                /** @var ?Message */
+                if (! $threadPart->messages->offsetExists($messageId)) {
+                    // Don't store in the external cache
+                    $messagePart = $threadPart->messages->create($response->message, true);
+                    $threadPart->messages->offsetSet($messageId, $messagePart);
                 }
             }
-        };
 
-        $this->discord->on(Event::MESSAGE_CREATE, $eventHandler);
+            return $threadPart;
+        });
+    }
 
-        if ($options['time'] !== false) {
-            $timer = $this->discord->getLoop()->addTimer($options['time'] / 1000, function () use (&$eventHandler, &$messages, &$deferred) {
-                $this->discord->removeListener(Event::MESSAGE_CREATE, $eventHandler);
-                $deferred->resolve($messages);
-            });
+    /**
+     * Gets the members currently in the voice channel.
+     *
+     * @return ExCollectionInterface<Member>|Member[] Members in the voice channel.
+     */
+    public function getMembersAttribute(): ExCollectionInterface
+    {
+        if ($guild = $this->guild) {
+            return $guild->members->filter(fn (Member $member) => $guild->voice_states->filter(fn (VoiceStateUpdate $voice_state) => $voice_state->channel_id === $this->id)->has($member->id));
         }
 
-        return $deferred->promise();
+        return $this->discord->getCollectionClass()::for(Member::class, 'id');
     }
 
     /**
-     * Returns if allow text.
+     * @inheritDoc
      *
-     * @return bool if we can send text or not.
-     */
-    public function allowText()
-    {
-        return in_array($this->type, [self::TYPE_TEXT, self::TYPE_DM, self::TYPE_VOICE, self::TYPE_GROUP, self::TYPE_NEWS]);
-    }
-
-    /**
-     * Returns if allow voice.
-     *
-     * @return bool if we can send voice or not.
-     */
-    public function allowVoice()
-    {
-        return in_array($this->type, [self::TYPE_VOICE, self::TYPE_STAGE_CHANNEL]);
-    }
-
-    /**
-     * Returns if allow invite.
-     *
-     * @return bool if we can make invite or not.
-     */
-    public function allowInvite()
-    {
-        return in_array($this->type, [self::TYPE_TEXT, self::TYPE_VOICE, self::TYPE_NEWS, self::TYPE_STAGE_CHANNEL, self::TYPE_FORUM]);
-    }
-
-    /**
-     * Returns the bot's permissions in the channel.
-     *
-     * @return RolePermission
-     */
-    public function getBotPermissions(): RolePermission
-    {
-        return $this->guild->members->offsetGet($this->discord->id)->getPermissions($this);
-    }
-
-    /**
-     * @inheritdoc
+     * @link https://docs.discord.com/developers/resources/guild#create-guild-channel-json-params
      */
     public function getCreatableAttributes(): array
     {
-        return [
-            'name' => $this->name,
+        // Required
+        $attr = ['name' => $this->name];
+
+        // Marked "Channel Type: All" in documentation
+        $attr += $this->makeOptionalAttributes([
             'type' => $this->type,
-            'bitrate' => $this->bitrate,
-            'permission_overwrites' => $this->permission_overwrites,
-            'topic' => $this->topic,
-            'user_limit' => $this->user_limit,
-            'rate_limit_per_user' => $this->rate_limit_per_user,
+            'permission_overwrites' => $this->getPermissionOverwritesAttribute(),
             'position' => $this->position,
-            'parent_id' => $this->parent_id,
-            'nsfw' => $this->nsfw,
-            'rtc_region' => $this->rtc_region,
-            'video_quality_mode' => $this->video_quality_mode,
-            'default_auto_archive_duration' => $this->default_auto_archive_duration,
-        ];
+        ]);
+
+        if (null === $this->type) {
+            // Type was not specified, but we must not assume its default to GUILD_TEXT as that is determined by API
+            $this->discord->getLogger()->warning('Not specifying channel type, creating with all filled attributes');
+            $attr += $this->getRawAttributes(); // Send the remaining raw attributes
+
+            return $attr;
+        }
+
+        switch ($this->type) {
+            case self::TYPE_GUILD_TEXT:
+                $attr += $this->makeOptionalAttributes([
+                    'topic' => $this->topic,
+                    'rate_limit_per_user' => $this->rate_limit_per_user,
+                    'parent_id' => $this->parent_id,
+                    'nsfw' => $this->nsfw,
+                    'default_auto_archive_duration' => $this->default_auto_archive_duration,
+                    'default_thread_rate_limit_per_user' => $this->default_thread_rate_limit_per_user,
+                    'flags' => $this->flags,
+                ]);
+                break;
+
+            case self::TYPE_GUILD_VOICE:
+                $attr += $this->makeOptionalAttributes([
+                    'bitrate' => $this->bitrate,
+                    'user_limit' => $this->user_limit,
+                    'rate_limit_per_user' => $this->rate_limit_per_user,
+                    'parent_id' => $this->parent_id,
+                    'nsfw' => $this->nsfw,
+                    'rtc_region' => $this->rtc_region,
+                    'video_quality_mode' => $this->video_quality_mode,
+                    'flags' => $this->flags,
+                ]);
+                break;
+
+            case self::TYPE_GUILD_ANNOUNCEMENT:
+                $attr += $this->makeOptionalAttributes([
+                    'topic' => $this->topic,
+                    'parent_id' => $this->parent_id,
+                    'nsfw' => $this->nsfw,
+                    'default_auto_archive_duration' => $this->default_auto_archive_duration,
+                    'flags' => $this->flags,
+                ]);
+                break;
+
+            case self::TYPE_GUILD_STAGE_VOICE:
+                $attr += $this->makeOptionalAttributes([
+                    'bitrate' => $this->bitrate,
+                    'user_limit' => $this->user_limit,
+                    'rate_limit_per_user' => $this->rate_limit_per_user,
+                    'parent_id' => $this->parent_id,
+                    'nsfw' => $this->nsfw,
+                    'rtc_region' => $this->rtc_region,
+                    'video_quality_mode' => $this->video_quality_mode,
+                ]);
+                break;
+
+            case self::TYPE_GUILD_FORUM:
+                $attr += $this->makeOptionalAttributes([
+                    'topic' => $this->topic,
+                    'rate_limit_per_user' => $this->rate_limit_per_user,
+                    'parent_id' => $this->parent_id,
+                    'nsfw' => $this->nsfw,
+                    'default_auto_archive_duration' => $this->default_auto_archive_duration,
+                    'default_reaction_emoji' => $this->attributes['default_reaction_emoji'] ?? null,
+                    'available_tags',
+                    'default_sort_order' => $this->default_sort_order,
+                    'default_forum_layout' => $this->default_forum_layout,
+                    'default_thread_rate_limit_per_user' => $this->default_thread_rate_limit_per_user, // Canceled documentation #5606
+                    'flags' => $this->flags,
+                ]);
+                break;
+
+            case self::TYPE_GUILD_MEDIA:
+                $attr += $this->makeOptionalAttributes([
+                    'topic' => $this->topic,
+                    'rate_limit_per_user' => $this->rate_limit_per_user,
+                    'parent_id' => $this->parent_id,
+                    'default_auto_archive_duration' => $this->default_auto_archive_duration,
+                    'default_reaction_emoji' => $this->attributes['default_reaction_emoji'] ?? null,
+                    'available_tags',
+                    'default_sort_order' => $this->default_sort_order,
+                    'default_thread_rate_limit_per_user' => $this->default_thread_rate_limit_per_user, // Canceled documentation #5606
+                    'flags' => $this->flags,
+                ]);
+                break;
+        }
+
+        return $attr;
     }
 
     /**
-     * @inheritdoc
+     * @inheritDoc
+     *
+     * @link https://docs.discord.com/developers/resources/channel#modify-channel-json-params-guild-channel
      */
     public function getUpdatableAttributes(): array
     {
-        return [
+        if ($this->type === self::TYPE_GROUP_DM) {
+            return [
+                'name' => $this->name,
+                'icon' => $this->icon,
+            ];
+        }
+
+        // Marked "Channel Type: All" in documentation
+        $attr = [
             'name' => $this->name,
-            'type' => $this->type,
             'position' => $this->position,
-            'topic' => $this->topic,
-            'nsfw' => $this->nsfw,
-            'rate_limit_per_user' => $this->rate_limit_per_user,
-            'bitrate' => $this->bitrate,
-            'user_limit' => $this->user_limit,
-            'parent_id' => $this->parent_id,
-            'rtc_region' => $this->rtc_region,
-            'video_quality_mode' => $this->video_quality_mode,
-            'permission_overwrites' => array_values($this->overwrites->map(function (Overwrite $overwrite) {
-                return $overwrite->getUpdatableAttributes();
-            })->toArray()),
-            'default_auto_archive_duration' => $this->default_auto_archive_duration,
+            'permission_overwrites' => $this->getPermissionOverwritesAttribute(),
+            'flags' => $this->flags,
         ];
+
+        switch ($this->type) {
+            case self::TYPE_GUILD_TEXT:
+                $attr['type'] = $this->type;
+                $attr['topic'] = $this->topic;
+                $attr['nsfw'] = $this->nsfw;
+                $attr['rate_limit_per_user'] = $this->rate_limit_per_user;
+                $attr['parent_id'] = $this->parent_id;
+                $attr['default_auto_archive_duration'] = $this->default_auto_archive_duration;
+                $attr += $this->makeOptionalAttributes([
+                    'default_thread_rate_limit_per_user' => $this->default_thread_rate_limit_per_user,
+                    'flags' => $this->flags,
+                ]);
+                break;
+
+            case self::TYPE_GUILD_VOICE:
+                $attr['nsfw'] = $this->nsfw;
+                $attr['rate_limit_per_user'] = $this->rate_limit_per_user;
+                $attr['bitrate'] = $this->bitrate;
+                $attr['user_limit'] = $this->user_limit;
+                $attr['parent_id'] = $this->parent_id;
+                $attr['rtc_region'] = $this->rtc_region;
+                $attr['video_quality_mode'] = $this->video_quality_mode;
+                $attr += $this->makeOptionalAttributes([
+                    'flags' => $this->flags,
+                ]);
+                break;
+
+            case self::TYPE_GUILD_ANNOUNCEMENT:
+                $attr['type'] = $this->type;
+                $attr['topic'] = $this->topic;
+                $attr['nsfw'] = $this->nsfw;
+                $attr['parent_id'] = $this->parent_id;
+                $attr['default_auto_archive_duration'] = $this->default_auto_archive_duration;
+                $attr += $this->makeOptionalAttributes([
+                    'flags' => $this->flags,
+                ]);
+                break;
+
+            case self::TYPE_GUILD_STAGE_VOICE:
+                $attr['nsfw'] = $this->nsfw;
+                $attr['rate_limit_per_user'] = $this->rate_limit_per_user;
+                $attr['bitrate'] = $this->bitrate;
+                $attr['user_limit'] = $this->user_limit;
+                $attr['parent_id'] = $this->parent_id;
+                $attr['rtc_region'] = $this->rtc_region;
+                $attr['video_quality_mode'] = $this->video_quality_mode;
+                break;
+
+            case self::TYPE_GUILD_FORUM:
+            case self::TYPE_GUILD_MEDIA:
+                $attr['topic'] = $this->topic;
+                $attr['nsfw'] = $this->nsfw;
+                $attr['rate_limit_per_user'] = $this->rate_limit_per_user;
+                $attr['parent_id'] = $this->parent_id;
+                $attr['default_auto_archive_duration'] = $this->default_auto_archive_duration;
+                $attr += $this->makeOptionalAttributes([
+                    'flags' => $this->flags,
+                    'available_tags',
+                    'default_reaction_emoji' => $this->attributes['default_reaction_emoji'],
+                    'default_thread_rate_limit_per_user' => $this->default_thread_rate_limit_per_user,
+                    'default_sort_order' => $this->default_sort_order,
+                    'default_forum_layout' => $this->default_forum_layout,
+                ]);
+                break;
+
+                // @todo Add case self::TYPE_GUILD_MEDIA
+        }
+
+        return $attr;
     }
 
     /**
-     * @inheritdoc
+     * Gets the originating repository of the part.
+     *
+     * @since 10.42.0
+     *
+     * @throws \Exception If the part does not have an originating repository.
+     *
+     * @return ChannelRepository|PrivateChannelRepository The repository.
+     */
+    public function getRepository(): ChannelRepository|PrivateChannelRepository
+    {
+        if (isset($this->attributes['guild_id'])) {
+            $guild = $this->guild ?? $this->factory->part(Guild::class, ['id' => $this->attributes['guild_id']], true);
+
+            return $guild->channels;
+        }
+
+        return $this->discord->private_channels;
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function save(?string $reason = null): PromiseInterface
+    {
+        $repository = $this->getRepository();
+
+        if (isset($this->attributes['guild_id'])) {
+            if ($botperms = $this->getBotPermissions()) {
+                if (! $botperms->manage_channels) {
+                    return reject(new NoPermissionsException("You do not have permission to manage channels in the guild {$this->attributes['guild_id']}."));
+                }
+            }
+
+            return $repository->save($this, $reason);
+        } elseif ($this->created && $repository->get('id', $this->id)) {
+            $data = [];
+            if ($this->name) {
+                $data['name'] = $this->name;
+            }
+            if ($this->icon) {
+                $data['icon'] = $this->icon;
+            }
+
+            return $repository->modifyGroupDM($this, $data);
+        }
+
+        return parent::save($reason);
+    }
+
+    /**
+     * @inheritDoc
      */
     public function getRepositoryAttributes(): array
     {
         return [
-            'channel_id' => $this->id,
             'guild_id' => $this->guild_id,
+            'channel_id' => $this->id,
         ];
     }
 

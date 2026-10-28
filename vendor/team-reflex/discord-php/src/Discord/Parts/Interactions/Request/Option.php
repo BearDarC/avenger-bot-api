@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * This file is a part of the DiscordPHP project.
  *
- * Copyright (c) 2015-present David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2015-2022 David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2020-present Valithor Obsidion <valithor@discordphp.org>
  *
  * This file is subject to the MIT license that is bundled
  * with this source code in the LICENSE.md file.
@@ -11,48 +14,49 @@
 
 namespace Discord\Parts\Interactions\Request;
 
+use Discord\Helpers\ExCollectionInterface;
 use Discord\Parts\Part;
-use Discord\Repository\Interaction\OptionRepository;
 
 /**
  * Represents an option received with an interaction.
  *
- * @see https://discord.com/developers/docs/interactions/application-commands#application-command-object-application-command-interaction-data-option-structure
+ * @link https://docs.discord.com/developers/interactions/receiving-and-responding#interaction-object-application-command-interaction-data-option-structure
  *
- * @property string           $name    Name of the option.
- * @property int              $type    Type of the option.
- * @property mixed            $value   Value of the option.
- * @property OptionRepository $options Sub-options if applicable.
- * @property bool             $focused Whether this option is the currently focused option for autocomplete.
+ * @since 7.0.0
+ *
+ * @property string                                 $name    Name of the parameter.
+ * @property int                                    $type    Type of the option.
+ * @property string|int|float|bool|null             $value   Value of the option resulting from user input.
+ * @property ExCollectionInterface<Option>|Option[] $options Present if this option is a group or subcommand.
+ * @property bool|null                              $focused `true` if this option is the currently focused option for autocomplete.
+ *
+ * @phpstan-property ExCollectionInterface<Option> $options
  */
 class Option extends Part
 {
     /**
-     * @inheritdoc
+     * @inheritDoc
      */
-    protected $fillable = ['name', 'type', 'value', 'options', 'focused'];
-
-    /**
-     * @inheritdoc
-     */
-    protected $repositories = [
-        'options' => OptionRepository::class,
+    protected $fillable = [
+        'name',
+        'type',
+        'value',
+        'options',
+        'focused',
     ];
 
     /**
-     * Sets the sub-options of the option.
+     * Gets the options of the interaction.
      *
-     * @param array $options
+     * @return ExCollectionInterface<Option>|Option[] $options
      */
-    protected function setOptionsAttribute($options)
+    protected function getOptionsAttribute(): ExCollectionInterface
     {
-        foreach ($options as $option) {
-            $this->options->pushItem($this->factory->create(Option::class, $option, true));
-        }
+        return $this->attributeCollectionHelper('options', Option::class, 'name');
     }
 
     /**
-     * @inheritdoc
+     * @inheritDoc
      */
     public function getRepositoryAttributes(): array
     {

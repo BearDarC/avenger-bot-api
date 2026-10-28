@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * This file is a part of the DiscordPHP project.
  *
- * Copyright (c) 2015-present David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2015-2022 David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2020-present Valithor Obsidion <valithor@discordphp.org>
  *
  * This file is subject to the MIT license that is bundled
  * with this source code in the LICENSE.md file.
@@ -12,25 +15,28 @@
 namespace Discord\Repository\Channel;
 
 use Discord\Http\Endpoint;
-use Discord\Parts\Channel\Message;
+use Discord\Parts\Channel\Message\Message;
 use Discord\Repository\AbstractRepository;
 
 /**
- * Contains messages sent to channels from webhook.
+ * Contains messages sent to a channel from the webhook.
  *
- * @see \Discord\Parts\Channel\Message
+ * @see Message
  * @see \Discord\Parts\Channel\Channel
- * @see \Discord\Parts\Channel\Webhook
+ * @see \Discord\Parts\Webhook\Webhook
  *
- * @method Message|null get(string $discrim, $key)  Gets an item from the collection.
- * @method Message|null first()                     Returns the first element of the collection.
- * @method Message|null pull($key, $default = null) Pulls an item from the repository, removing and returning the item.
- * @method Message|null find(callable $callback)    Runs a filter callback over the repository.
+ * @since 7.2.0
+ *
+ * @method Message|null get(string $discrim, $key)
+ * @method Message|null pull(string|int $key, $default = null)
+ * @method Message|null first()
+ * @method Message|null last()
+ * @method Message|null find(callable $callback)
  */
 class WebhookMessageRepository extends AbstractRepository
 {
     /**
-     * @inheritdoc
+     * @inheritDoc
      */
     protected $endpoints = [
         'get' => Endpoint::WEBHOOK_MESSAGE,
@@ -39,7 +45,7 @@ class WebhookMessageRepository extends AbstractRepository
     ];
 
     /**
-     * @inheritdoc
+     * @inheritDoc
      */
     protected $class = Message::class;
 }

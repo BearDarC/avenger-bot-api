@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * This file is a part of the DiscordPHP project.
  *
- * Copyright (c) 2015-present David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2015-2022 David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2020-present Valithor Obsidion <valithor@discordphp.org>
  *
  * This file is subject to the MIT license that is bundled
  * with this source code in the LICENSE.md file.
@@ -11,15 +14,21 @@
 
 namespace Discord\Helpers;
 
+use Stringable;
+
+use function Discord\poly_strlen;
+
 /**
  * Builds a multipart request.
  *
+ * @since 5.1.0
+ *
  * @author David Cole <david.cole1340@gmail.com>
  */
-class Multipart
+class Multipart implements Stringable
 {
     /**
-     * The boundary seperating multipart sections.
+     * The boundary separating multipart sections.
      */
     private const BOUNDARY = '----DiscordPHPSendFileBoundary';
 
@@ -40,7 +49,8 @@ class Multipart
     /**
      * Multipart constructor.
      *
-     * @param array $fields
+     * @param array  $fields
+     * @param string $boundary Defaults to DiscordPHPSendFileBoundary
      */
     public function __construct(array $fields = [], string $boundary = self::BOUNDARY)
     {
@@ -64,8 +74,9 @@ class Multipart
      * ];
      * ```
      *
-     * @param  array $field
-     * @return $this
+     * @param array ...$fields
+     *
+     * @return self
      */
     public function add(...$fields): self
     {
@@ -81,11 +92,11 @@ class Multipart
      *
      * @return array
      */
-    public function getHeaders()
+    public function getHeaders(): array
     {
         return [
             'Content-Type' => $this->getContentType(),
-            'Content-Length' => strlen((string) $this),
+            'Content-Length' => poly_strlen((string) $this),
         ];
     }
 
@@ -94,7 +105,7 @@ class Multipart
      *
      * @return string
      */
-    public function getContentType()
+    public function getContentType(): string
     {
         return 'multipart/form-data; boundary='.substr($this->boundary, 2);
     }
@@ -104,7 +115,7 @@ class Multipart
      *
      * @return string
      */
-    public function __toString()
+    public function __toString(): string
     {
         $body = '';
 

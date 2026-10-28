@@ -72,7 +72,7 @@
 
 ## 🛠️ 技術堆疊 (Tech Stack)
 
-- **Backend Framework:** Laravel 9 (PHP 8.0)
+- **Backend Framework:** Laravel 13 (PHP 8.4)
 - **Database & Cache:** MySQL 8.0, Redis (Laravel Cache / Session / Queue)
 - **Process Management:** Supervisor (自動管理 Apache 與 Laravel Queue Worker)
 - **Integrations:** LINE Messaging API, Discord PHP Bot (via `team-reflex/discord-php`)

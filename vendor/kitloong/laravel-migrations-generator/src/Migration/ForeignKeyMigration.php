@@ -18,49 +18,19 @@ class ForeignKeyMigration
 {
     use TableName;
 
-    /**
-     * @var \KitLoong\MigrationsGenerator\Migration\Generator\ForeignKeyGenerator
-     */
-    private $foreignKeyGenerator;
-
-    /**
-     * @var \KitLoong\MigrationsGenerator\Support\MigrationNameHelper
-     */
-    private $migrationNameHelper;
-
-    /**
-     * @var \KitLoong\MigrationsGenerator\Migration\Writer\MigrationWriter
-     */
-    private $migrationWriter;
-
-    /**
-     * @var \KitLoong\MigrationsGenerator\Setting
-     */
-    private $setting;
-
-    /**
-     * @var \KitLoong\MigrationsGenerator\Migration\Writer\SquashWriter
-     */
-    private $squashWriter;
-
     public function __construct(
-        ForeignKeyGenerator $foreignKeyGenerator,
-        MigrationNameHelper $migrationNameHelper,
-        MigrationWriter $migrationWriter,
-        Setting $setting,
-        SquashWriter $squashWriter
+        private readonly ForeignKeyGenerator $foreignKeyGenerator,
+        private readonly MigrationNameHelper $migrationNameHelper,
+        private readonly MigrationWriter $migrationWriter,
+        private readonly Setting $setting,
+        private readonly SquashWriter $squashWriter,
     ) {
-        $this->foreignKeyGenerator = $foreignKeyGenerator;
-        $this->migrationNameHelper = $migrationNameHelper;
-        $this->migrationWriter     = $migrationWriter;
-        $this->setting             = $setting;
-        $this->squashWriter        = $squashWriter;
     }
 
     /**
      * Create foreign key migration.
      *
-     * @param  \Illuminate\Support\Collection<int, \KitLoong\MigrationsGenerator\Schema\Models\ForeignKey>  $foreignKeys
+     * @param  \Illuminate\Support\Collection<int, covariant \KitLoong\MigrationsGenerator\Schema\Models\ForeignKey>  $foreignKeys
      * @return string The migration file path.
      */
     public function write(string $table, Collection $foreignKeys): string
@@ -74,7 +44,7 @@ class ForeignKeyMigration
             $this->makeMigrationClassName($table),
             new Collection([$up]),
             new Collection([$down]),
-            MigrationFileType::FOREIGN_KEY()
+            MigrationFileType::FOREIGN_KEY,
         );
 
         return $path;
@@ -83,7 +53,7 @@ class ForeignKeyMigration
     /**
      * Write foreign key migration into temporary file.
      *
-     * @param  \Illuminate\Support\Collection<int, \KitLoong\MigrationsGenerator\Schema\Models\ForeignKey>  $foreignKeys
+     * @param  \Illuminate\Support\Collection<int, covariant \KitLoong\MigrationsGenerator\Schema\Models\ForeignKey>  $foreignKeys
      */
     public function writeToTemp(string $table, Collection $foreignKeys): void
     {
@@ -96,7 +66,7 @@ class ForeignKeyMigration
     /**
      * Generates `up` schema for foreign key.
      *
-     * @param  \Illuminate\Support\Collection<int, \KitLoong\MigrationsGenerator\Schema\Models\ForeignKey>  $foreignKeys
+     * @param  \Illuminate\Support\Collection<int, covariant \KitLoong\MigrationsGenerator\Schema\Models\ForeignKey>  $foreignKeys
      */
     private function up(string $table, Collection $foreignKeys): SchemaBlueprint
     {
@@ -116,7 +86,7 @@ class ForeignKeyMigration
     /**
      * Generates `down` schema for foreign key.
      *
-     * @param  \Illuminate\Support\Collection<int, \KitLoong\MigrationsGenerator\Schema\Models\ForeignKey>  $foreignKeys
+     * @param  \Illuminate\Support\Collection<int, covariant \KitLoong\MigrationsGenerator\Schema\Models\ForeignKey>  $foreignKeys
      */
     private function down(string $table, Collection $foreignKeys): SchemaBlueprint
     {
@@ -143,7 +113,7 @@ class ForeignKeyMigration
         $withoutPrefix = $this->stripTablePrefix($table);
         return $this->migrationNameHelper->makeClassName(
             $this->setting->getFkFilename(),
-            $withoutPrefix
+            $withoutPrefix,
         );
     }
 
@@ -158,7 +128,7 @@ class ForeignKeyMigration
         return $this->migrationNameHelper->makeFilename(
             $this->setting->getFkFilename(),
             $this->setting->getDateForMigrationFilename(),
-            $withoutPrefix
+            $withoutPrefix,
         );
     }
 
@@ -166,7 +136,7 @@ class ForeignKeyMigration
     {
         return new SchemaBlueprint(
             $table,
-            SchemaBuilder::TABLE()
+            SchemaBuilder::TABLE,
         );
     }
 }

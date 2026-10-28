@@ -4,7 +4,7 @@ title: "FAQ"
 
 ### `Class 'X' not found`
 
-You most likely haven't imported the class that you are trying to use. Please check the [class reference](http://discord-php.github.io/DiscordPHP/reference/) and search for the class that you are trying to use. Add an import statement at the top of the file like shown on the right.
+You most likely haven't imported the class that you are trying to use. Please check the [class reference](http://discord-php.github.io/DiscordPHP/guide/) and search for the class that you are trying to use. Add an import statement at the top of the file like shown on the right.
 
 ```php
 <?php
@@ -13,6 +13,10 @@ use Discord\X;
 ```
 
 If you don't want to have to import a class every time, you should look into the PHP Intelephense language server (written above) which will do automatic imports for you.
+
+### What does "OpenAPI Preview" mean on a class, method or constant?
+
+Discord publishes two editions of its [OpenAPI description](https://github.com/discord/discord-api-spec): a stable one, and a preview that also covers what Discord is still rolling out. DiscordPHP checks itself against both. Anything it implements from the preview alone is marked `OpenAPI Preview` in its docblock (as `@since X.Y.Z OpenAPI Preview`) and in this reference. Discord may change or remove it at any time, without notice, so do not rely on it in production. The mark is removed once Discord adds it to the stable description.
 
 ### There are less members and/or users than expected
 

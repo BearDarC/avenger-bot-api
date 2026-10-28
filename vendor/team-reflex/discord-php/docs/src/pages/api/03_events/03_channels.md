@@ -79,8 +79,19 @@ $discord->on(Event::THREAD_UPDATE, function (Thread $thread, Discord $discord, ?
 Called with an old `Thread` object when a thread relevant to the Bot is deleted.
 
 ```php
-$discord->on(Event::THREAD_DELETE, function (?Thread $thread, Discord $discord) {
-    // ...
+$discord->on(Event::THREAD_DELETE, function (object $thread, Discord $discord) {
+    if ($thread instanceof Thread) {
+        // $thread was cached
+    }
+    // $thread was not in cache:
+    else {
+    // {
+    //     "type": 0,
+    //     "id": "",
+    //     "guild_id": "",
+    //     "parent_id": ""
+    // }
+    }
 });
 ```
 
@@ -99,7 +110,7 @@ $discord->on(Event::THREAD_LIST_SYNC, function (Collection $threads, Discord $di
 Called with a Thread `Member` object when the thread member for the current Bot is updated.
 
 ```php
-// use Discord\Parts\Thread\Member;
+// use Discord\Parts\Channel\Thread\Member;
 
 $discord->on(Event::THREAD_MEMBER_UPDATE, function (Member $threadMember, Discord $discord) {
     // ...

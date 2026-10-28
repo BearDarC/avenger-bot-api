@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * This file is a part of the DiscordPHP project.
  *
- * Copyright (c) 2015-present David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2015-2022 David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2020-present Valithor Obsidion <valithor@discordphp.org>
  *
  * This file is subject to the MIT license that is bundled
  * with this source code in the LICENSE.md file.
@@ -18,7 +21,11 @@ use function Discord\poly_strlen;
 /**
  * Option for select menu component.
  *
- * @see https://discord.com/developers/docs/interactions/message-components#select-menu-object-select-option-structure
+ * @link https://docs.discord.com/developers/components/reference#select-menu-object-select-option-structure
+ *
+ * @todo Deprecate Option in v11.
+ * @since 10.46.0 Use SelectMenuOption instead of Option.
+ * @since 7.0.0
  */
 class Option extends Component
 {
@@ -27,35 +34,35 @@ class Option extends Component
      *
      * @var string
      */
-    private $label;
+    protected $label;
 
     /**
      * Developer value for the option. Maximum 100 characters.
      *
      * @var string
      */
-    private $value;
+    protected $value;
 
     /**
      * Description for the option. Maximum 50 characters.
      *
      * @var string|null
      */
-    private $description;
+    protected $description;
 
     /**
      * Emoji to display alongside the option.
      *
      * @var array|null
      */
-    private $emoji;
+    protected $emoji;
 
     /**
      * Whether the option should be enabled as default.
      *
      * @var bool
      */
-    private $default = false;
+    protected $default = false;
 
     /**
      * Creates a new select menu option.
@@ -76,7 +83,7 @@ class Option extends Component
         }
 
         $this->label = $label;
-        $this->value = $value ?? $this->generateUuid();
+        $this->value = $value ?? self::generateUuid();
     }
 
     /**
@@ -93,13 +100,13 @@ class Option extends Component
     }
 
     /**
-     * Sets the description of the option. Null to clear.
+     * Sets the description of the option.
      *
-     * @param string|null $description Description of the option. Maximum 100 characters.
+     * @param string|null $description Description of the option. Maximum 100 characters. `null` to clear.
      *
      * @throws \LengthException
      *
-     * @return $this
+     * @return self
      */
     public function setDescription(?string $description): self
     {
@@ -113,11 +120,11 @@ class Option extends Component
     }
 
     /**
-     * Sets the emoji of the option. Null to clear.
+     * Sets the emoji of the option.
      *
-     * @param Emoji|string|null $emoji Emoji to set.
+     * @param Emoji|string|null $emoji Emoji to set. `null` to clear.
      *
-     * @return $this
+     * @return self
      */
     public function setEmoji($emoji): self
     {
@@ -149,7 +156,7 @@ class Option extends Component
             return [
                 'id' => $id,
                 'name' => $name,
-                'animated' => $animated == 'a',
+                'animated' => $animated === 'a',
             ];
         })();
 
@@ -161,7 +168,7 @@ class Option extends Component
      *
      * @param bool $default
      *
-     * @return $this
+     * @return self
      */
     public function setDefault(bool $default = true): self
     {

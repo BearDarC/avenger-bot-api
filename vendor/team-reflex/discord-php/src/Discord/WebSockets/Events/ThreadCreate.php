@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * This file is a part of the DiscordPHP project.
  *
- * Copyright (c) 2015-present David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2015-2022 David Cole <david.cole1340@gmail.com>
+ * Copyright (c) 2020-present Valithor Obsidion <valithor@discordphp.org>
  *
  * This file is subject to the MIT license that is bundled
  * with this source code in the LICENSE.md file.
@@ -11,43 +14,44 @@
 
 namespace Discord\WebSockets\Events;
 
-use Discord\Helpers\Deferred;
-use Discord\Parts\Thread\Member;
-use Discord\Parts\Thread\Thread;
+use Discord\Builders\ChannelBuilder;
+use Discord\Parts\Channel\Channel;
+use Discord\Parts\Channel\Message\Message;
+use Discord\Parts\Guild\Guild;
+use Discord\Parts\Channel\Thread\Thread;
 use Discord\WebSockets\Event;
 
 /**
- * @see https://discord.com/developers/docs/topics/gateway#thread-create
+ * @link https://docs.discord.com/developers/events/gateway-events#thread-create
+ *
+ * @since 7.0.0
  */
 class ThreadCreate extends Event
 {
     /**
-     * @inheritdoc
+     * @inheritDoc
      */
-    public function handle(Deferred &$deferred, $data)
+    public function handle($data)
     {
         /** @var Thread */
-        $thread = $this->factory->create(Thread::class, $data, true);
+        $threadPart = $this->factory->part(ChannelBuilder::TYPES[$data->type] ?? Thread::class, (array) $data, true);
 
-        // Ignore threads that have already been added
-        if ($parent = $thread->parent) {
-            if ($parent->threads->get('id', $thread->id)) {
-                return;
+        /** @var ?Guild */
+        if ($guild = yield $this->discord->guilds->cacheGet($data->guild_id)) {
+            /** @var ?Channel */
+            if ($parent = yield $guild->channels->cacheGet($data->parent_id)) {
+                $parent->last_message_id = $data->id;
+                $parent->threads->set($data->id, $threadPart);
+                /** @var ?Message */
+                if ($messageSource = yield $parent->messages->cacheGet($data->id)) {
+                    if ($messageSource->has_thread) {
+                        $messageSource->thread = $data;
+                        $parent->messages->set($messageSource->id, $messageSource);
+                    }
+                }
             }
-
-            foreach ($data->members ?? [] as $member) {
-                $member = $this->factory->create(Member::class, $member, true);
-                $thread->members->pushItem($member);
-            }
-
-            if ($data->member ?? null) {
-                $member = $this->factory->create(Member::class, $data->member, true);
-                $thread->members->pushItem($member);
-            }
-
-            $parent->threads->pushItem($thread);
         }
-        
-        $deferred->resolve($thread);
+
+        return $threadPart;
     }
 }
