@@ -1,0 +1,89 @@
+name: Pest Tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit-lint:
+    name: Pest and Lint
+    runs-on: ubuntu-latest
+    if: "github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message || '', 'no test')"
+    concurrency:
+      group: pest-${{ github.ref }}-${{ matrix.php }}
+      cancel-in-progress: true
+    strategy:
+      matrix:
+        php:
+          - '8.4'
+          - '8.3'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: uv, zlib, mbstring, ffi
+          tools: ~
+      - name: Install dependencies
+        run: COMPOSER_ROOT_VERSION=dev-main composer install --no-interaction --prefer-dist
+      - name: Install libopus
+        run: sudo apt-get install -y libopus0
+      - name: Install libdave
+        run: ./scripts/setup-libdave.sh
+      - name: Redis Server in GitHub Actions
+        uses: supercharge/redis-github-action@1.8.1
+      # - name: Memcached Service
+      #   uses: niden/actions-memcached@v7
+      - name: Run Pest
+        env:
+          DISCORDPHP_DAVE_LIBRARY: ${{ github.workspace }}/.cache/libdave/lib/libdave.so
+        run: composer unit
+      - name: Run PHPLint
+        run: composer lint
+      - name: Run PHPStan
+        run: COMPOSER_ROOT_VERSION=dev-main ./vendor/bin/phpstan analyse --no-progress
+      - name: Check code style
+        run: ./vendor/bin/php-cs-fixer fix --dry-run --diff
+
+  editorconfig:
+    name: EditorConfig
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # v3 of the action resolves the editorconfig-checker v4 binary name;
+      # v2 breaks on `version: latest` now that the v4 release renamed it.
+      # v3 only installs the binary — the check is a separate run step.
+      - name: Set up editorconfig-checker
+        uses: editorconfig-checker/action-editorconfig-checker@v3.0.0
+      - name: Run editorconfig-checker
+        run: editorconfig-checker
+
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: uv, zlib, mbstring, ffi, xdebug
+      - name: Install dependencies
+        run: COMPOSER_ROOT_VERSION=dev-main composer install --no-interaction --prefer-dist
+      - name: Install libopus
+        run: sudo apt-get install -y libopus0
+      - name: Install libdave
+        run: ./scripts/setup-libdave.sh
+      - name: Run coverage
+        env:
+          XDEBUG_MODE: coverage
+          DISCORDPHP_DAVE_LIBRARY: ${{ github.workspace }}/.cache/libdave/lib/libdave.so
+        run: ./vendor/bin/pest --coverage-clover coverage.xml
+      - name: Upload to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          files: coverage.xml
+          fail_ci_if_error: false
