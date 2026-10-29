@@ -3,7 +3,7 @@
         'name' => 'laravel/laravel',
         'pretty_version' => 'dev-main',
         'version' => 'dev-main',
-        'reference' => 'eb28f40f61af1d1bda1ece4727cb1774a0250fd4',
+        'reference' => '2ec91c8cc5b58f9d588028db61738fdeb14b9616',
         'type' => 'project',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -457,6 +457,15 @@
                 0 => '*',
             ),
         ),
+        'laravel/ai' => array(
+            'pretty_version' => 'v1.3.0',
+            'version' => '1.3.0.0',
+            'reference' => '6837b4c557f67e04e8a13d882fe7724032278c27',
+            'type' => 'library',
+            'install_path' => __DIR__ . '/../laravel/ai',
+            'aliases' => array(),
+            'dev_requirement' => false,
+        ),
         'laravel/framework' => array(
             'pretty_version' => 'v13.39.0',
             'version' => '13.39.0.0',
@@ -469,7 +478,7 @@
         'laravel/laravel' => array(
             'pretty_version' => 'dev-main',
             'version' => 'dev-main',
-            'reference' => 'eb28f40f61af1d1bda1ece4727cb1774a0250fd4',
+            'reference' => '2ec91c8cc5b58f9d588028db61738fdeb14b9616',
             'type' => 'project',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),
@@ -1498,7 +1507,7 @@
             'type' => 'library',
             'install_path' => __DIR__ . '/../symfony/yaml',
             'aliases' => array(),
-            'dev_requirement' => true,
+            'dev_requirement' => false,
         ),
         'team-reflex/discord-php' => array(
             'pretty_version' => 'v10.69.1',

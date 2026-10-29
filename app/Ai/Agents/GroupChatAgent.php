@@ -2,64 +2,55 @@
 
 namespace App\Ai\Agents;
 
-use App\Ai\DTO\GroupChatResponse;
-use GuzzleHttp\Client;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Contracts\HasStructuredOutput;
+use Laravel\Ai\Promptable;
+use Laravel\Ai\Responses\StructuredAgentResponse;
 
 /**
  * 群組閒聊 AI Agent
  *
- * 遵循 Laravel Agent 設計模式，封裝角色人設 (instructions)、輸出結構 (schema) 與生成邏輯。
+ * 採用 Laravel 13 官方 AI SDK (laravel/ai) 架構
+ * 封裝角色人設 (instructions)、結構化輸出規格 (schema) 與自動多模型調用。
  */
-class GroupChatAgent
+class GroupChatAgent implements Agent, HasStructuredOutput
 {
-    protected Client $client;
+    use Promptable;
 
-    protected ?string $apiKey;
-
-    protected string $model;
-
-    protected ?string $heroName;
-
-    protected ?string $customPrompt;
-
-    public function __construct(?string $heroName = null, ?string $customPrompt = null)
-    {
-        $this->client = new Client;
-        $this->apiKey = config('services.gemini.api_key');
-        $this->model = config('services.gemini.model', 'gemini-3.5-flash');
-        $this->heroName = $heroName;
-        $this->customPrompt = $customPrompt;
-    }
+    public function __construct(
+        protected ?string $heroName = null,
+        protected ?string $customPrompt = null
+    ) {}
 
     /**
-     * 靜態工廠方法，提供流暢的鏈式調用語法
+     * 靜態工廠方法，支援鏈式調用
      */
-    public static function make(?string $heroName = null, ?string $customPrompt = null): self
+    public static function make(?string $heroName = null, ?string $customPrompt = null): static
     {
-        return new self($heroName, $customPrompt);
+        return new static($heroName, $customPrompt);
     }
 
     /**
      * 設定扮演的英雄名稱
      */
-    public function forHero(string $heroName): self
+    public function forHero(string $heroName): static
     {
         $this->heroName = $heroName;
         return $this;
     }
 
     /**
-     * 設定自訂 System Prompt
+     * 設定自訂提示詞
      */
-    public function withCustomPrompt(?string $customPrompt): self
+    public function withCustomPrompt(?string $customPrompt): static
     {
         $this->customPrompt = $customPrompt;
         return $this;
     }
 
     /**
-     * 定義 Agent 的系統指導原則 (System Instructions)
+     * 定義 Agent 遵循的指令與角色設定 (System Instructions)
      */
     public function instructions(): string
     {
@@ -84,103 +75,50 @@ class GroupChatAgent
     }
 
     /**
-     * 定義回傳結構綱要 (Structured Output Schema)
+     * 定義結構化輸出格式 (Structured Output Schema)
+     * Laravel 官方規格，由底層模型自動進行強型別保證
      */
-    public function schema(): array
+    public function schema(JsonSchema $schema): array
     {
         return [
-            'type' => 'OBJECT',
-            'properties' => [
-                'is_interesting' => [
-                    'type' => 'BOOLEAN',
-                    'description' => '此對話是否有話題點、吐槽點或爆點值得你插話回覆。如果是，設為 true；如果無聊或無爆點，設為 false。',
-                ],
-                'reply' => [
-                    'type' => 'STRING',
-                    'description' => '最終的聊天回覆內容，必須限制在 30 個中文字以內。若 is_interesting 為 false 則填空字串。',
-                ],
-                'reply_to_index' => [
-                    'type' => 'INTEGER',
-                    'description' => '此回覆所針對/想要回應的對話紀錄中的訊息 id 欄位值 (例如 0, 1, 2...)。型態為整數。若無特定針對對象，填 -1。',
-                ],
-            ],
-            'required' => ['is_interesting', 'reply', 'reply_to_index'],
+            'is_interesting' => $schema
+                ->boolean()
+                ->description('此對話是否有話題點、吐槽點或爆點值得你插話回覆。如果是，設為 true；如果無聊或無爆點，設為 false。')
+                ->required(),
+            'reply' => $schema
+                ->string()
+                ->description('最終的聊天回覆內容，必須限制在 30 個中文字以內。若 is_interesting 為 false 則填空字串。')
+                ->required(),
+            'reply_to_index' => $schema
+                ->integer()
+                ->description('此回覆所針對/想要回應的對話紀錄中的訊息 id 欄位值 (例如 0, 1, 2...)。型態為整數。若無特定針對對象，填 -1。')
+                ->required(),
         ];
     }
 
     /**
-     * 執行 Agent 進行對話評估與生成
+     * 執行閒聊評估
      *
-     * @param array $history 最近對話紀錄
-     * @return GroupChatResponse|null
+     * @param array $history 對話紀錄
+     * @return StructuredAgentResponse|null
      */
-    public function ask(array $history): ?GroupChatResponse
+    public function ask(array $history): ?StructuredAgentResponse
     {
-        if (empty($this->apiKey)) {
-            Log::warning('[GroupChatAgent] Gemini API key 未設定在 services.php 中。');
-            return null;
-        }
-
         if (empty($this->heroName) && empty($this->customPrompt)) {
-            Log::warning('[GroupChatAgent] 未指定英雄名稱或自訂人設提示詞。');
             return null;
         }
 
         try {
-            $url = "https://generativelanguage.googleapis.com/v1beta/models/{$this->model}:generateContent?key=" . $this->apiKey;
             $historyString = json_encode($history, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+            $promptText = "以下是最近的對話紀錄：\n" . $historyString;
 
-            $response = $this->client->post($url, [
-                'headers' => [
-                    'Content-Type' => 'application/json',
-                ],
-                'json' => [
-                    'contents' => [
-                        [
-                            'parts' => [
-                                ['text' => "以下是最近的對話紀錄：\n" . $historyString],
-                            ],
-                        ],
-                    ],
-                    'systemInstruction' => [
-                        'parts' => [
-                            ['text' => $this->instructions()],
-                        ],
-                    ],
-                    'generationConfig' => [
-                        'responseMimeType' => 'application/json',
-                        'responseSchema' => $this->schema(),
-                    ],
-                ],
-            ]);
+            /** @var StructuredAgentResponse $response */
+            $response = $this->prompt($promptText);
 
-            if ($response->getStatusCode() === 200) {
-                $body = $response->getBody()->getContents();
-                Log::info('[GroupChatAgent] API 回應：' . $body);
-
-                $contents = json_decode($body, true);
-                $jsonText = $contents['candidates'][0]['content']['parts'][0]['text'] ?? null;
-
-                if (!empty($jsonText)) {
-                    $jsonText = trim($jsonText);
-                    if (str_starts_with($jsonText, '```json')) {
-                        $jsonText = substr($jsonText, 7);
-                    }
-                    if (str_ends_with($jsonText, '```')) {
-                        $jsonText = substr($jsonText, 0, -3);
-                    }
-                    $jsonText = trim($jsonText);
-
-                    $data = json_decode($jsonText, true);
-                    if (is_array($data) && isset($data['is_interesting'])) {
-                        return GroupChatResponse::fromArray($data);
-                    }
-                }
-            }
-        } catch (\Exception $e) {
-            Log::error('[GroupChatAgent] 生成失敗: ' . $e->getMessage());
+            return $response;
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('[GroupChatAgent] 官方 AI 調用失敗: ' . $e->getMessage());
+            return null;
         }
-
-        return null;
     }
 }
