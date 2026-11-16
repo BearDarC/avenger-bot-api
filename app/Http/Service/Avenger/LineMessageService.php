@@ -635,7 +635,13 @@ class LineMessageService implements MessageSenderInterface
 
     private function buildCharacterBubble(array $characterData, string $themeColor, string $type): array
     {
-        $healthPercentage = ($characterData['health_max'] > 0) ? floor(($characterData['health_current'] / $characterData['health_max']) * 100) : 0;
+        if ($characterData['health_max'] <= 0 || $characterData['health_current'] <= 0) {
+            $healthPercentage = 0;
+        } elseif ($characterData['health_current'] >= $characterData['health_max']) {
+            $healthPercentage = 100;
+        } else {
+            $healthPercentage = max(1, min(99, (int) floor(($characterData['health_current'] / $characterData['health_max']) * 100)));
+        }
         $ragePercentage   = floor(($characterData['rage_current'] / 100) * 100); // 怒氣最大值固定為 100
 
         return [

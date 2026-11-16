@@ -286,7 +286,7 @@ class TelegramMessageService implements MessageSenderInterface
             $options['reply_markup'] = $keyboard;
         }
 
-        $this->sendText($msg->getChatId(), $html, $options);
+        $this->sendNewBattleCard($msg->getChatId(), $html, $options);
     }
 
     /**
@@ -328,12 +328,27 @@ class TelegramMessageService implements MessageSenderInterface
                 if ($this->editText($msg->getChatId(), $msg->getMessageId(), $html, $options)) {
                     return;
                 }
-            } else {
-                $this->clearInlineKeyboard($msg->getChatId(), $msg->getMessageId());
             }
         }
 
-        $this->sendText($msg->getChatId(), $html, $options);
+        $this->sendNewBattleCard($msg->getChatId(), $html, $options);
+    }
+
+    private function sendNewBattleCard(string $chatId, string $html, array $options): void
+    {
+        $prevBattleMsgId = (int) Cache::get("tg:latest_battle_msg:{$chatId}", 0);
+        if ($prevBattleMsgId > 0) {
+            if (!$this->deleteMessage($chatId, $prevBattleMsgId)) {
+                $this->clearInlineKeyboard($chatId, $prevBattleMsgId);
+            }
+        }
+
+        $this->sendText($chatId, $html, $options);
+
+        $newBattleMsgId = (int) Cache::get("tg:latest_msg:{$chatId}", 0);
+        if ($newBattleMsgId > 0) {
+            Cache::put("tg:latest_battle_msg:{$chatId}", $newBattleMsgId, now()->addHours(6));
+        }
     }
 
     private function formatBattleStatusHtml(array $infoData): string
@@ -406,6 +421,14 @@ class TelegramMessageService implements MessageSenderInterface
         ], $options);
 
         return $this->postApi('editMessageText', $payload);
+    }
+
+    private function deleteMessage(string $chatId, int $messageId): bool
+    {
+        return $this->postApi('deleteMessage', [
+            'chat_id' => $chatId,
+            'message_id' => $messageId,
+        ]);
     }
 
     private function clearInlineKeyboard(string $chatId, int $messageId): void
@@ -579,12 +602,15 @@ class TelegramMessageService implements MessageSenderInterface
 
     private function buildProgressBar(int $current, int $max, string $fillEmoji, string $emptyEmoji, int $length = 10): string
     {
-        if ($max <= 0) {
+        if ($max <= 0 || $current <= 0) {
             return str_repeat($emptyEmoji, $length);
         }
+        if ($current >= $max) {
+            return str_repeat($fillEmoji, $length);
+        }
 
-        $percentage = max(0, min(1, $current / $max));
-        $filled = (int) round($percentage * $length);
+        $filled = (int) floor(($current / $max) * $length);
+        $filled = max(1, min($length - 1, $filled));
 
         return str_repeat($fillEmoji, $filled) . str_repeat($emptyEmoji, $length - $filled);
     }
@@ -656,6 +682,11 @@ class TelegramMessageService implements MessageSenderInterface
             $response = $this->http(15)->post("{$this->apiBase}/{$method}", $payload);
 
             if (!$response->successful()) {
+                // 同一秒內連點造成內容完全相同時，視為已更新，不重複發送新卡片
+                if ($method === 'editMessageText' && str_contains($response->body(), 'message is not modified')) {
+                    return true;
+                }
+
                 Log::channel('telegram')->error("Telegram {$method} error: " . $response->body(), [
                     'photo' => $payload['photo'] ?? null,
                 ]);
