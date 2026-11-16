@@ -41,7 +41,7 @@ class TelegramMessageService implements MessageSenderInterface
 
             return $fullName !== '' ? $fullName : ($chat['username'] ?? $chat['title'] ?? null);
         } catch (\Throwable $e) {
-            Log::warning('Telegram getProfile failed: ' . $e->getMessage());
+            Log::channel('telegram')->warning('Telegram getProfile failed: ' . $e->getMessage());
 
             return null;
         }
@@ -57,7 +57,7 @@ class TelegramMessageService implements MessageSenderInterface
                 'callback_query_id' => $callbackQueryId,
             ]);
         } catch (\Throwable $e) {
-            Log::warning('Telegram answerCallbackQuery failed: ' . $e->getMessage());
+            Log::channel('telegram')->warning('Telegram answerCallbackQuery failed: ' . $e->getMessage());
         }
     }
 
@@ -114,7 +114,7 @@ class TelegramMessageService implements MessageSenderInterface
         ]);
 
         if (!$response->successful()) {
-            Log::error('Telegram getFile error: ' . $response->body());
+            Log::channel('telegram')->error('Telegram getFile error: ' . $response->body());
 
             return null;
         }
@@ -630,7 +630,7 @@ class TelegramMessageService implements MessageSenderInterface
             $response = $this->http(15)->post("{$this->apiBase}/{$method}", $payload);
 
             if (!$response->successful()) {
-                Log::error("Telegram {$method} error: " . $response->body());
+                Log::channel('telegram')->error("Telegram {$method} error: " . $response->body());
 
                 return false;
             }
@@ -645,7 +645,7 @@ class TelegramMessageService implements MessageSenderInterface
 
             return true;
         } catch (\Throwable $e) {
-            Log::error("Telegram {$method} exception: " . $e->getMessage());
+            Log::channel('telegram')->error("Telegram {$method} exception: " . $e->getMessage());
 
             return false;
         }

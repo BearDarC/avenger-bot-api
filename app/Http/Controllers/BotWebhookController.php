@@ -29,13 +29,13 @@ class BotWebhookController extends BaseController
             if (!empty($expectedSecret)) {
                 $headerSecret = $request->header('X-Telegram-Bot-Api-Secret-Token');
                 if (!hash_equals((string) $expectedSecret, (string) $headerSecret)) {
-                    Log::warning('Telegram Webhook Secret 驗證失敗', ['ip' => $request->ip()]);
+                    Log::channel('telegram')->warning('Telegram Webhook Secret 驗證失敗', ['ip' => $request->ip()]);
 
                     return response()->json(['message' => 'Forbidden'], 403);
                 }
             }
 
-            Log::info('Telegram Webhook: ' . json_encode($payload, JSON_UNESCAPED_UNICODE));
+            Log::channel('telegram')->info('Telegram Webhook: ' . json_encode($payload, JSON_UNESCAPED_UNICODE));
 
             if (!empty($payload)) {
                 ProcessBotWebhook::dispatch('telegram', $payload);
@@ -45,7 +45,7 @@ class BotWebhookController extends BaseController
         }
 
         if ($platform === 'line') {
-            Log::info(json_encode($payload, JSON_UNESCAPED_UNICODE));
+            Log::channel('line')->info(json_encode($payload, JSON_UNESCAPED_UNICODE));
 
             $expectedDestination = config('services.line.destination');
             if ((empty($expectedDestination) || ($payload['destination'] ?? null) === $expectedDestination) && !empty($payload['events'])) {

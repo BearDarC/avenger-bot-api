@@ -77,7 +77,7 @@ class LineMessageService implements MessageSenderInterface
         }
         catch (\Exception $e)
         {
-            Log::warning('無法取得 LINE 名稱: ' . $id . ' - ' . $e->getMessage());
+            Log::channel('line')->warning('無法取得 LINE 名稱: ' . $id . ' - ' . $e->getMessage());
         }
 
         return null;
@@ -138,7 +138,7 @@ class LineMessageService implements MessageSenderInterface
             ],
         ];
 
-        Log::info(json_encode($body));
+        Log::channel('line')->info(json_encode($body));
 
         $this->client->request(
             'POST',
