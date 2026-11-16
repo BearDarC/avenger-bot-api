@@ -377,14 +377,50 @@ class TelegramMessageService implements MessageSenderInterface
         return '🦸‍♂️ <b>' . $this->esc($hero['name']) . "</b> (Lv. {$hero['level']})\n"
             . "<code>HP</code> {$heroHpBar} <code>{$hero['health_current']}/{$hero['health_max']}</code>\n"
             . "<code>SP</code> {$heroSpBar} <code>{$hero['rage_current']}/100</code>\n\n"
-            . '👿 <b>' . $this->esc($boss['name']) . "</b> (Lv. {$boss['level']}){$bossEnrageBadge}\n"
+            . '👿 <b><code>' . $this->esc($boss['name']) . "</code></b> (Lv. {$boss['level']}){$bossEnrageBadge}\n"
             . "<code>HP</code> {$bossHpBar} <code>{$boss['health_current']}/{$boss['health_max']}</code>\n"
             . "<code>SP</code> {$bossSpBar} <code>{$boss['rage_current']}/100</code>";
     }
 
     private function formatBattleLogsBlock(array $logs, ?string $heroName, ?string $bossName): string
     {
-        $lines = ['📜 <b>本回合戰報</b>'];
+        $heroLogs = [];
+        $bossLogs = [];
+        $inBossPhase = false;
+
+        foreach ($logs as $log) {
+            $raw = (string) $log;
+            if (!$inBossPhase && $bossName && (
+                str_starts_with($raw, $bossName) ||
+                str_starts_with($raw, "🔥 {$bossName}") ||
+                $raw === '六顆無限寶石產生變化'
+            )) {
+                // 排除「{Boss}死亡了」歸在玩家擊殺結果
+                if (!str_contains($raw, '死亡了')) {
+                    $inBossPhase = true;
+                }
+            }
+
+            if ($inBossPhase) {
+                $bossLogs[] = $raw;
+            } else {
+                $heroLogs[] = $raw;
+            }
+        }
+
+        if (!empty($heroLogs) && !empty($bossLogs)) {
+            $heroBox = $this->renderLogQuoteBox('🦸‍♂️ <b>玩家行動</b>', $heroLogs, $heroName, $bossName);
+            $bossBox = $this->renderLogQuoteBox('👿 <b>Boss 行動</b>', $bossLogs, $heroName, $bossName);
+
+            return "{$heroBox}\n{$bossBox}";
+        }
+
+        return $this->renderLogQuoteBox('📜 <b>本回合戰報</b>', $logs, $heroName, $bossName);
+    }
+
+    private function renderLogQuoteBox(string $header, array $logs, ?string $heroName, ?string $bossName): string
+    {
+        $lines = [$header];
         foreach ($logs as $log) {
             $formattedLog = str_replace(
                 ['發動攻擊 ', '爆氣攻擊 ', '咆哮攻擊 '],
@@ -400,7 +436,7 @@ class TelegramMessageService implements MessageSenderInterface
             }
             if ($bossName) {
                 $escapedBoss = $this->esc($bossName);
-                $escaped = str_replace($escapedBoss, "<b>{$escapedBoss}</b>", $escaped);
+                $escaped = str_replace($escapedBoss, "<b><code>{$escapedBoss}</code></b>", $escaped);
             }
             $lines[] = "▸ {$escaped}";
         }
