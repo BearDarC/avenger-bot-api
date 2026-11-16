@@ -44,7 +44,7 @@ class BattleService
                 'boss_action'     => 'DAZE',
             ]);
             UserListModel::updateUserStatus($userId, 'BATTLE');
-            $text = [$text . '邪惡來臨！'];
+            $text = ['邪惡來臨！'];
         }
         else
         {
@@ -67,11 +67,11 @@ class BattleService
                     'boss_rage'       => 0, // Reset rage for the new boss
                 ]);
 
-                $text = [$text . '邪惡來臨！'];
+                $text = ['邪惡來臨！'];
             }
             else
             {
-                $text = [$text . '邪惡已降臨！'];
+                $text = ['邪惡已降臨！'];
             }
         }
         return $text;
