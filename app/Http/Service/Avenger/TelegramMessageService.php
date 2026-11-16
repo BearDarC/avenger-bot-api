@@ -678,35 +678,58 @@ class TelegramMessageService implements MessageSenderInterface
 
     private function postApi(string $method, array $payload): bool
     {
-        try {
-            $response = $this->http(15)->post("{$this->apiBase}/{$method}", $payload);
+        $attempts = 0;
+        $maxAttempts = 2;
 
-            if (!$response->successful()) {
-                // 同一秒內連點造成內容完全相同時，視為已更新，不重複發送新卡片
-                if ($method === 'editMessageText' && str_contains($response->body(), 'message is not modified')) {
-                    return true;
+        while ($attempts < $maxAttempts) {
+            $attempts++;
+            try {
+                $response = $this->http(15)->post("{$this->apiBase}/{$method}", $payload);
+
+                if (!$response->successful()) {
+                    $body = $response->body();
+
+                    // 同一秒內連點造成內容相同，或觸發 429 限流時，不再退回重發新卡片（避免洗出多張卡片）
+                    if ($method === 'editMessageText' && (
+                        str_contains($body, 'message is not modified') ||
+                        $response->status() === 429
+                    )) {
+                        if ($response->status() === 429) {
+                            Log::channel('telegram')->warning("Telegram {$method} rate limited (429): " . $body);
+                        }
+
+                        return true;
+                    }
+
+                    Log::channel('telegram')->error("Telegram {$method} error: " . $body, [
+                        'photo' => $payload['photo'] ?? null,
+                    ]);
+
+                    return false;
                 }
 
-                Log::channel('telegram')->error("Telegram {$method} error: " . $response->body(), [
-                    'photo' => $payload['photo'] ?? null,
-                ]);
-
-                return false;
-            }
-
-            // 記錄機器人自己發出的最新 message_id，用於判斷戰鬥卡是否被洗上去
-            if (in_array($method, ['sendMessage', 'sendPhoto'], true) && isset($payload['chat_id'])) {
-                $sentMessageId = $response->json('result.message_id');
-                if ($sentMessageId) {
-                    Cache::put("tg:latest_msg:{$payload['chat_id']}", (int) $sentMessageId, now()->addHours(6));
+                // 記錄機器人自己發出的最新 message_id，用於判斷戰鬥卡是否被洗上去
+                if (in_array($method, ['sendMessage', 'sendPhoto'], true) && isset($payload['chat_id'])) {
+                    $sentMessageId = $response->json('result.message_id');
+                    if ($sentMessageId) {
+                        Cache::put("tg:latest_msg:{$payload['chat_id']}", (int) $sentMessageId, now()->addHours(6));
+                    }
                 }
+
+                return true;
+            } catch (\Throwable $e) {
+                if ($attempts < $maxAttempts) {
+                    usleep(300000); // 偶發連線重置 (cURL error 35) 時等 0.3 秒自動重試一次
+                    continue;
+                }
+
+                Log::channel('telegram')->error("Telegram {$method} exception: " . $e->getMessage());
+
+                // editMessageText 因網路異常失敗時，不退回重發新卡片以免洗版
+                return $method === 'editMessageText';
             }
-
-            return true;
-        } catch (\Throwable $e) {
-            Log::channel('telegram')->error("Telegram {$method} exception: " . $e->getMessage());
-
-            return false;
         }
+
+        return false;
     }
 }
