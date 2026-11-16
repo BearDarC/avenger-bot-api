@@ -850,6 +850,12 @@ class LineMessageService implements MessageSenderInterface
      */
     private function buildLogTextSpans(string $log, ?string $heroName, ?string $bossName): array
     {
+        $log = str_replace(
+            ['發動攻擊 ', '爆氣攻擊 ', '咆哮攻擊 '],
+            ["發動攻擊\n", "爆氣攻擊\n", "咆哮攻擊\n"],
+            $log
+        );
+
         $contents = [];
 
         $searchPatterns = [];

@@ -38,7 +38,11 @@ class ProcessBotWebhook implements ShouldQueue
 
             if ($entity instanceof TelegramRequestEntity) {
                 if ($entity->getCallbackQueryId()) {
-                    (new TelegramMessageService())->answerCallbackQuery($entity->getCallbackQueryId());
+                    $cmd = $entity->getMessage()['text'] ?? '';
+                    $toast = in_array($cmd, ['攻擊', '治療', '防禦', '大招', '打王'], true)
+                        ? "⚔️ 已執行：{$cmd}"
+                        : null;
+                    (new TelegramMessageService())->answerCallbackQuery($entity->getCallbackQueryId(), $toast);
                 } elseif ($entity->getMessageId()) {
                     Cache::put("tg:latest_msg:{$entity->getChatId()}", $entity->getMessageId(), now()->addHours(6));
                 }

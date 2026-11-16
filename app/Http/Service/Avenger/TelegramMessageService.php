@@ -48,14 +48,17 @@ class TelegramMessageService implements MessageSenderInterface
     }
 
     /**
-     * 回應 Inline 按鈕點擊，消除按鈕上的載入轉圈
+     * 回應 Inline 按鈕點擊，消除按鈕上的載入轉圈並顯示即時浮動提示
      */
-    public function answerCallbackQuery(string $callbackQueryId): void
+    public function answerCallbackQuery(string $callbackQueryId, ?string $text = null): void
     {
         try {
-            $this->http(5)->post("{$this->apiBase}/answerCallbackQuery", [
-                'callback_query_id' => $callbackQueryId,
-            ]);
+            $payload = ['callback_query_id' => $callbackQueryId];
+            if ($text !== null && $text !== '') {
+                $payload['text'] = $text;
+            }
+
+            $this->http(5)->post("{$this->apiBase}/answerCallbackQuery", $payload);
         } catch (\Throwable $e) {
             Log::channel('telegram')->warning('Telegram answerCallbackQuery failed: ' . $e->getMessage());
         }
@@ -295,11 +298,17 @@ class TelegramMessageService implements MessageSenderInterface
         $bossName = $infoData['boss']['name'] ?? null;
 
         $logBlock = $this->formatBattleLogsBlock($logs, $heroName, $bossName);
+        $updatedAt = now()->format('H:i:s');
 
         if ($infoData) {
-            $html = $this->formatBattleStatusHtml($infoData) . "\n\n" . $logBlock;
+            $html = "⚔️ <b>戰鬥狀態面板</b>  <code>最後更新 {$updatedAt}</code>\n"
+                . "━━━━━━━━━━━━━━━━\n"
+                . $logBlock . "\n\n"
+                . $this->formatBattleFightersHtml($infoData);
         } else {
-            $html = "🏁 <b>戰鬥結算</b>\n━━━━━━━━━━━━━━━━\n\n" . $logBlock;
+            $html = "🏁 <b>戰鬥結算</b>  <code>{$updatedAt}</code>\n"
+                . "━━━━━━━━━━━━━━━━\n"
+                . $logBlock;
         }
 
         $options = ['parse_mode' => 'HTML'];
@@ -327,6 +336,15 @@ class TelegramMessageService implements MessageSenderInterface
 
     private function formatBattleStatusHtml(array $infoData): string
     {
+        $updatedAt = now()->format('H:i:s');
+
+        return "⚔️ <b>戰鬥狀態面板</b>  <code>最後更新 {$updatedAt}</code>\n"
+            . "━━━━━━━━━━━━━━━━\n"
+            . $this->formatBattleFightersHtml($infoData);
+    }
+
+    private function formatBattleFightersHtml(array $infoData): string
+    {
         $hero = $infoData['hero'];
         $boss = $infoData['boss'];
 
@@ -338,9 +356,7 @@ class TelegramMessageService implements MessageSenderInterface
 
         $bossEnrageBadge = !empty($boss['is_enraged']) ? ' 🔥<b>狂暴</b>' : '';
 
-        return "⚔️ <b>戰鬥狀態面板</b>\n"
-            . "━━━━━━━━━━━━━━━━\n"
-            . '🦸‍♂️ <b>' . $this->esc($hero['name']) . "</b> (Lv. {$hero['level']})\n"
+        return '🦸‍♂️ <b>' . $this->esc($hero['name']) . "</b> (Lv. {$hero['level']})\n"
             . "<code>HP</code> {$heroHpBar} <code>{$hero['health_current']}/{$hero['health_max']}</code>\n"
             . "<code>SP</code> {$heroSpBar} <code>{$hero['rage_current']}/100</code>\n\n"
             . '👿 <b>' . $this->esc($boss['name']) . "</b> (Lv. {$boss['level']}){$bossEnrageBadge}\n"
