@@ -187,10 +187,11 @@ class CommandService
         }
 
         if ($command == '加字錯字事件') {
-            TypoListenGroupModel::updateOrCreate(
-                ['channel_id' => $channel],
-                ['is_active' => 1]
-            );
+            $data = ['is_active' => 1];
+            if (method_exists($lineEventsRequestData, 'getChatName') && $lineEventsRequestData->getChatName()) {
+                $data['name'] = mb_substr($lineEventsRequestData->getChatName(), 0, 100);
+            }
+            TypoListenGroupModel::updateOrCreate(['channel_id' => $channel], $data);
             $this->sendToastFlexMsg($lineEventsRequestData, '已開啟此頻道的錯字檢查功能！', [], '#00B900', false, '開啟成功');
 
             return;
@@ -204,10 +205,11 @@ class CommandService
         }
 
         if ($command == '開啟AI互動') {
-            TypoListenGroupModel::updateOrCreate(
-                ['channel_id' => $channel],
-                ['is_ai_active' => 1]
-            );
+            $data = ['is_ai_active' => 1];
+            if (method_exists($lineEventsRequestData, 'getChatName') && $lineEventsRequestData->getChatName()) {
+                $data['name'] = mb_substr($lineEventsRequestData->getChatName(), 0, 100);
+            }
+            TypoListenGroupModel::updateOrCreate(['channel_id' => $channel], $data);
             $this->sendToastFlexMsg($lineEventsRequestData, '已開啟此頻道的 AI 互動功能！', [], '#00B900', false, '開啟成功');
 
             return;

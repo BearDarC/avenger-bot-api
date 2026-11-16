@@ -11,6 +11,7 @@ class TelegramRequestEntity implements BotRequestInterface
     private ?int $messageId = null;
     private ?string $callbackQueryId = null;
     private ?string $displayName = null;
+    private ?string $chatName = null;
     private bool $isCallback = false;
 
     public function getType(): string
@@ -46,6 +47,11 @@ class TelegramRequestEntity implements BotRequestInterface
     public function getDisplayName(): ?string
     {
         return $this->displayName;
+    }
+
+    public function getChatName(): ?string
+    {
+        return $this->chatName;
     }
 
     public function isCallback(): bool
@@ -91,6 +97,7 @@ class TelegramRequestEntity implements BotRequestInterface
         $entity->chatId = (string) $chat['id'];
         $entity->messageId = isset($message['message_id']) ? (int) $message['message_id'] : null;
         $entity->displayName = self::buildDisplayName($from);
+        $entity->chatName = $chat['title'] ?? $entity->displayName;
         $entity->source = self::buildSource($chat, $from);
 
         if (!empty($message['new_chat_members'])) {
@@ -173,6 +180,7 @@ class TelegramRequestEntity implements BotRequestInterface
         $entity->callbackQueryId = (string) $callbackQuery['id'];
         $entity->isCallback = true;
         $entity->displayName = self::buildDisplayName($from);
+        $entity->chatName = $chat['title'] ?? $entity->displayName;
         $entity->source = self::buildSource($chat, $from);
         $entity->message = [
             'type' => 'text',
