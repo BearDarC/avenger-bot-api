@@ -330,22 +330,22 @@ class TelegramMessageService implements MessageSenderInterface
         $hero = $infoData['hero'];
         $boss = $infoData['boss'];
 
-        $heroHpBar = $this->buildProgressBar($hero['health_current'], $hero['health_max'], '🟩', '⬛');
-        $heroSpBar = $this->buildProgressBar($hero['rage_current'], 100, '🟨', '⬛');
+        $heroHpBar = $this->buildProgressBar($hero['health_current'], $hero['health_max'], '🟩', '⬛', 6);
+        $heroSpBar = $this->buildProgressBar($hero['rage_current'], 100, '🟨', '⬛', 6);
 
-        $bossHpBar = $this->buildProgressBar($boss['health_current'], $boss['health_max'], '🟥', '⬛');
-        $bossSpBar = $this->buildProgressBar($boss['rage_current'], 100, '🟨', '⬛');
+        $bossHpBar = $this->buildProgressBar($boss['health_current'], $boss['health_max'], '🟥', '⬛', 6);
+        $bossSpBar = $this->buildProgressBar($boss['rage_current'], 100, '🟨', '⬛', 6);
 
         $bossEnrageBadge = !empty($boss['is_enraged']) ? ' 🔥<b>狂暴</b>' : '';
 
         return "⚔️ <b>戰鬥狀態面板</b>\n"
             . "━━━━━━━━━━━━━━━━\n"
             . '🦸‍♂️ <b>' . $this->esc($hero['name']) . "</b> (Lv. {$hero['level']})\n"
-            . "<code>HP</code> {$heroHpBar} <code>{$hero['health_current']} / {$hero['health_max']}</code>\n"
-            . "<code>SP</code> {$heroSpBar} <code>{$hero['rage_current']} / 100</code>\n\n"
+            . "<code>HP</code> {$heroHpBar} <code>{$hero['health_current']}/{$hero['health_max']}</code>\n"
+            . "<code>SP</code> {$heroSpBar} <code>{$hero['rage_current']}/100</code>\n\n"
             . '👿 <b>' . $this->esc($boss['name']) . "</b> (Lv. {$boss['level']}){$bossEnrageBadge}\n"
-            . "<code>HP</code> {$bossHpBar} <code>{$boss['health_current']} / {$boss['health_max']}</code>\n"
-            . "<code>SP</code> {$bossSpBar} <code>{$boss['rage_current']} / 100</code>";
+            . "<code>HP</code> {$bossHpBar} <code>{$boss['health_current']}/{$boss['health_max']}</code>\n"
+            . "<code>SP</code> {$bossSpBar} <code>{$boss['rage_current']}/100</code>";
     }
 
     private function formatBattleLogsBlock(array $logs, ?string $heroName, ?string $bossName): string
