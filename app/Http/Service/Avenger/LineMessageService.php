@@ -138,8 +138,6 @@ class LineMessageService implements MessageSenderInterface
             ],
         ];
 
-        Log::channel('line')->info(json_encode($body));
-
         $this->client->request(
             'POST',
             ($this->address . '/reply'),

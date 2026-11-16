@@ -35,8 +35,6 @@ class BotWebhookController extends BaseController
                 }
             }
 
-            Log::channel('telegram')->info('Telegram Webhook: ' . json_encode($payload, JSON_UNESCAPED_UNICODE));
-
             if (!empty($payload)) {
                 ProcessBotWebhook::dispatch('telegram', $payload);
             }
@@ -45,8 +43,6 @@ class BotWebhookController extends BaseController
         }
 
         if ($platform === 'line') {
-            Log::channel('line')->info(json_encode($payload, JSON_UNESCAPED_UNICODE));
-
             $expectedDestination = config('services.line.destination');
             if ((empty($expectedDestination) || ($payload['destination'] ?? null) === $expectedDestination) && !empty($payload['events'])) {
                 ProcessBotWebhook::dispatch('line', $payload['events'][0]);

@@ -48,6 +48,7 @@ class ProcessBotWebhook implements ShouldQueue
         } catch (\Throwable $e) {
             $logChannel = in_array($this->platform, ['line', 'telegram'], true) ? $this->platform : 'single';
             Log::channel($logChannel)->error("Bot Webhook Job 處理失敗 ({$this->platform}): " . $e->getMessage(), [
+                'payload' => $this->payload,
                 'exception' => $e,
             ]);
         }
