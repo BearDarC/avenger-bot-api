@@ -301,12 +301,14 @@ class TelegramMessageService implements MessageSenderInterface
         $updatedAt = now()->format('H:i:s');
 
         if ($infoData) {
-            $html = "⚔️ <b>戰鬥狀態面板</b>  <code>最後更新 {$updatedAt}</code>\n"
+            $html = "⚔️ <b>戰鬥狀態面板</b>\n"
+                . "🕒 <code>最後更新 {$updatedAt}</code>\n"
                 . "━━━━━━━━━━━━━━━━\n"
                 . $logBlock . "\n\n"
                 . $this->formatBattleFightersHtml($infoData);
         } else {
-            $html = "🏁 <b>戰鬥結算</b>  <code>{$updatedAt}</code>\n"
+            $html = "🏁 <b>戰鬥結算</b>\n"
+                . "🕒 <code>{$updatedAt}</code>\n"
                 . "━━━━━━━━━━━━━━━━\n"
                 . $logBlock;
         }
@@ -338,7 +340,8 @@ class TelegramMessageService implements MessageSenderInterface
     {
         $updatedAt = now()->format('H:i:s');
 
-        return "⚔️ <b>戰鬥狀態面板</b>  <code>最後更新 {$updatedAt}</code>\n"
+        return "⚔️ <b>戰鬥狀態面板</b>\n"
+            . "🕒 <code>最後更新 {$updatedAt}</code>\n"
             . "━━━━━━━━━━━━━━━━\n"
             . $this->formatBattleFightersHtml($infoData);
     }
