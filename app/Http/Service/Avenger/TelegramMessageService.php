@@ -88,8 +88,10 @@ class TelegramMessageService implements MessageSenderInterface
      */
     public function replyImgMsg(object $msg, string $url, array $quickReply = []): void
     {
-        $photoPath = env('APP_PHOTO_PATH', '');
-        $fullUrl = rtrim((string) $photoPath, '/') . '/' . ltrim($url, '/');
+        $photoPath = config('services.telegram.photo_path') ?: env('APP_PHOTO_PATH', '');
+        $cleanUrl = ltrim($url, '/');
+        $urlFile = preg_match('/\.(jpe?g|png|gif|webp)$/i', $cleanUrl) ? $cleanUrl : "{$cleanUrl}.jpg";
+        $fullUrl = rtrim((string) $photoPath, '/') . '/' . $urlFile;
 
         $payload = [
             'chat_id' => $msg->getChatId(),
@@ -630,7 +632,9 @@ class TelegramMessageService implements MessageSenderInterface
             $response = $this->http(15)->post("{$this->apiBase}/{$method}", $payload);
 
             if (!$response->successful()) {
-                Log::channel('telegram')->error("Telegram {$method} error: " . $response->body());
+                Log::channel('telegram')->error("Telegram {$method} error: " . $response->body(), [
+                    'photo' => $payload['photo'] ?? null,
+                ]);
 
                 return false;
             }

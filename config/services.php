@@ -47,6 +47,7 @@ return [
         'bot_token' => env('TELEGRAM_BOT_TOKEN'),
         'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
         'ssl_verify' => env('TELEGRAM_SSL_VERIFY'),
+        'photo_path' => env('APP_PHOTO_PATH'),
     ],
 
 ];

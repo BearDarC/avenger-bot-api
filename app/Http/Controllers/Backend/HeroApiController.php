@@ -35,8 +35,7 @@ class HeroApiController extends BaseController
             $heroImages = $imagesByHero->get($hero->id);
             $mainImage  = $heroImages ? $heroImages->first() : null;
 
-            // 🌟 確保網址前後都有斜線，例如 /UploadPhoto/
-            $photoDir = '/' . trim(env('APP_PHOTO_PATH', 'UploadPhoto'), '/') . '/';
+            $photoDir = $this->getPhotoDir();
 
             return [
                 'id'        => $hero->id,
@@ -82,8 +81,7 @@ class HeroApiController extends BaseController
             $images    = HeroImageModel::where('hero_id', $id)->orderBy('id', 'desc')->get();
             $mainImage = $images->first(); // 取第一張當作主圖
 
-            // 🌟 確保網址前後都有斜線
-            $photoDir = '/' . trim(env('APP_PHOTO_PATH', 'UploadPhoto'), '/') . '/';
+            $photoDir = $this->getPhotoDir();
 
             return response()->json([
                 'id'             => $hero->id,
@@ -190,5 +188,15 @@ class HeroApiController extends BaseController
         }
 
         return response()->json(['message' => '找不到該圖片'], 404);
+    }
+
+    private function getPhotoDir(): string
+    {
+        $photoPath = (string) (config('services.telegram.photo_path') ?: env('APP_PHOTO_PATH', 'UploadPhoto'));
+        if (preg_match('/^https?:\/\//i', $photoPath)) {
+            return rtrim($photoPath, '/') . '/';
+        }
+
+        return '/' . trim($photoPath, '/') . '/';
     }
 }
