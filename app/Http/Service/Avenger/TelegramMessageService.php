@@ -409,8 +409,8 @@ class TelegramMessageService implements MessageSenderInterface
         }
 
         if (!empty($heroLogs) && !empty($bossLogs)) {
-            $heroBox = $this->renderLogQuoteBox('🦸‍♂️ <b>玩家行動</b>', $heroLogs, $heroName, $bossName);
-            $bossBox = $this->renderLogQuoteBox('👿 <b>Boss 行動</b>', $bossLogs, $heroName, $bossName);
+            $heroBox = $this->renderLogQuoteBox(null, $heroLogs, $heroName, $bossName);
+            $bossBox = $this->renderLogQuoteBox(null, $bossLogs, $heroName, $bossName);
 
             return "{$heroBox}\n{$bossBox}";
         }
@@ -418,9 +418,9 @@ class TelegramMessageService implements MessageSenderInterface
         return $this->renderLogQuoteBox('📜 <b>本回合戰報</b>', $logs, $heroName, $bossName);
     }
 
-    private function renderLogQuoteBox(string $header, array $logs, ?string $heroName, ?string $bossName): string
+    private function renderLogQuoteBox(?string $header, array $logs, ?string $heroName, ?string $bossName): string
     {
-        $lines = [$header];
+        $lines = $header ? [$header] : [];
         foreach ($logs as $log) {
             $formattedLog = str_replace(
                 ['發動攻擊 ', '爆氣攻擊 ', '咆哮攻擊 '],
