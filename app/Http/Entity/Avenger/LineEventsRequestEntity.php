@@ -2,7 +2,7 @@
 
 namespace App\Http\Entity\Avenger;
 
-class LineEventsRequestEntity
+class LineEventsRequestEntity implements BotRequestInterface
 {
     private string $type;
     private array $message;

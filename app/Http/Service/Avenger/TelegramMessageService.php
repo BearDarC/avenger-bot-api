@@ -1,0 +1,653 @@
+<?php
+
+namespace App\Http\Service\Avenger;
+
+use App\Http\Entity\Avenger\TelegramRequestEntity;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+
+class TelegramMessageService implements MessageSenderInterface
+{
+    private string $token;
+    private string $apiBase;
+
+    public function __construct()
+    {
+        $this->token = (string) config('services.telegram.bot_token');
+        $this->apiBase = "https://api.telegram.org/bot{$this->token}";
+    }
+
+    /**
+     * 取得使用者顯示名稱（透過 Telegram getChat API）
+     */
+    public function getProfile(string $id, ?string $sourceId = null): ?string
+    {
+        try {
+            $response = $this->http(10)->post("{$this->apiBase}/getChat", [
+                'chat_id' => $id,
+            ]);
+
+            if (!$response->successful()) {
+                return null;
+            }
+
+            $chat = $response->json('result');
+            if (!is_array($chat)) {
+                return null;
+            }
+
+            $fullName = trim(($chat['first_name'] ?? '') . ' ' . ($chat['last_name'] ?? ''));
+
+            return $fullName !== '' ? $fullName : ($chat['username'] ?? $chat['title'] ?? null);
+        } catch (\Throwable $e) {
+            Log::warning('Telegram getProfile failed: ' . $e->getMessage());
+
+            return null;
+        }
+    }
+
+    /**
+     * 回應 Inline 按鈕點擊，消除按鈕上的載入轉圈
+     */
+    public function answerCallbackQuery(string $callbackQueryId): void
+    {
+        try {
+            $this->http(5)->post("{$this->apiBase}/answerCallbackQuery", [
+                'callback_query_id' => $callbackQueryId,
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('Telegram answerCallbackQuery failed: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * 發送純文字訊息
+     */
+    public function replyTextMsg(object $msg, $text, array $quickReply = [], bool $isQuote = false): void
+    {
+        if (is_array($text)) {
+            $text = implode("\n", $text);
+        }
+
+        $options = [];
+        if ($isQuote && $msg->getMessageId()) {
+            $options['reply_parameters'] = ['message_id' => $msg->getMessageId()];
+        }
+
+        $keyboard = $this->buildQuickReplyKeyboard($quickReply);
+        if ($keyboard) {
+            $options['reply_markup'] = $keyboard;
+        }
+
+        $this->sendText($msg->getChatId(), $this->esc((string) $text), $options);
+    }
+
+    /**
+     * 發送圖片訊息（用於「抽」）
+     */
+    public function replyImgMsg(object $msg, string $url, array $quickReply = []): void
+    {
+        $photoPath = env('APP_PHOTO_PATH', '');
+        $fullUrl = rtrim((string) $photoPath, '/') . '/' . ltrim($url, '/');
+
+        $payload = [
+            'chat_id' => $msg->getChatId(),
+            'photo' => $fullUrl,
+        ];
+
+        $keyboard = $this->buildQuickReplyKeyboard($quickReply);
+        if ($keyboard) {
+            $payload['reply_markup'] = $keyboard;
+        }
+
+        $this->postApi('sendPhoto', $payload);
+    }
+
+    /**
+     * 下載圖片二進位內容（用於「加圖」）
+     */
+    public function getImageContent(string $fileId): ?string
+    {
+        $response = $this->http(15)->post("{$this->apiBase}/getFile", [
+            'file_id' => $fileId,
+        ]);
+
+        if (!$response->successful()) {
+            Log::error('Telegram getFile error: ' . $response->body());
+
+            return null;
+        }
+
+        $filePath = $response->json('result.file_path');
+        if (!$filePath) {
+            return null;
+        }
+
+        $fileResponse = $this->http(30)->get("https://api.telegram.org/file/bot{$this->token}/{$filePath}");
+
+        return $fileResponse->successful() ? $fileResponse->body() : null;
+    }
+
+    /**
+     * 發送歡迎訊息
+     */
+    public function replyWelcomeMsg(object $msg, array $heroList, array $quickReply = []): void
+    {
+        $html = "🎉 <b>歡迎加入復仇者聯盟！</b>\n\n"
+            . "請點擊下方按鈕選擇一位英雄，開始你的冒險：";
+
+        $this->sendText($msg->getChatId(), $html, ['parse_mode' => 'HTML']);
+        $this->replyHeroListFlexMsg($msg, $heroList, $quickReply, '選角', '請點擊上方英雄即可選擇');
+    }
+
+    /**
+     * 發送英雄列表（使用 Inline Keyboard 按鈕，每排 2 位）
+     */
+    public function replyHeroListFlexMsg(
+        object $msg,
+        array $heroList,
+        array $quickReply = [],
+        string $actionPrefix = '選角',
+        string $footerText = '請點擊上方英雄即可選擇'
+    ): void {
+        $buttons = [];
+        foreach ($heroList as $heroString) {
+            [$id, $name] = explode('. ', $heroString, 2);
+            $buttons[] = [
+                'text' => "🦸 {$name}",
+                'callback_data' => "{$actionPrefix} {$id}",
+            ];
+        }
+
+        $rows = array_chunk($buttons, 2);
+
+        $quickRows = $this->buildQuickReplyRows($quickReply);
+        if (!empty($quickRows)) {
+            $rows = array_merge($rows, $quickRows);
+        }
+
+        $html = "📜 <b>英雄列表</b>\n<i>" . $this->esc($footerText) . '</i>';
+
+        $this->sendText($msg->getChatId(), $html, [
+            'parse_mode' => 'HTML',
+            'reply_markup' => ['inline_keyboard' => $rows],
+        ]);
+    }
+
+    /**
+     * 發送單行／系統通知（Toast）
+     */
+    public function replyToastFlexMsg(
+        object $msg,
+        $text,
+        array $quickReply = [],
+        string $themeColor = '#00B900',
+        bool $isQuote = false,
+        string $altText = '系統通知',
+        ?string $quoteText = null
+    ): void {
+        if ($quoteText) {
+            // 第一則：引用原始錯字訊息，回覆警告標題
+            $quoteOptions = ['parse_mode' => 'HTML'];
+            if ($isQuote && $msg->getMessageId()) {
+                $quoteOptions['reply_parameters'] = ['message_id' => $msg->getMessageId()];
+            }
+            $this->sendText($msg->getChatId(), '🚨 <b>' . $this->esc($altText) . '</b>', $quoteOptions);
+
+            // 第二則：吐槽語 + 正確的字
+            $items = is_array($text) ? $text : [$text];
+            $formattedItems = array_map(
+                fn ($item) => '<b><code>' . $this->esc((string) $item) . '</code></b>',
+                array_filter($items, fn ($item) => (string) $item !== '')
+            );
+            $correctionLine = implode('、', $formattedItems);
+
+            $html = '💬 ' . $this->esc($quoteText) . "\n{$correctionLine}";
+
+            $options = ['parse_mode' => 'HTML'];
+            $keyboard = $this->buildQuickReplyKeyboard($quickReply);
+            if ($keyboard) {
+                $options['reply_markup'] = $keyboard;
+            }
+
+            $this->sendText($msg->getChatId(), $html, $options);
+
+            return;
+        }
+
+        if (is_array($text)) {
+            $text = implode("\n", $text);
+        }
+
+        $badge = match (strtoupper($themeColor)) {
+            '#FF9800' => '⚠️',
+            '#E53935' => '🔴',
+            '#009688' => '💠',
+            default => '✅',
+        };
+
+        $html = "{$badge} <b>" . $this->esc($altText) . "</b>\n"
+            . $this->esc((string) $text);
+
+        $options = ['parse_mode' => 'HTML'];
+        if ($isQuote && $msg->getMessageId()) {
+            $options['reply_parameters'] = ['message_id' => $msg->getMessageId()];
+        }
+
+        $keyboard = $this->buildQuickReplyKeyboard($quickReply);
+        if ($keyboard) {
+            $options['reply_markup'] = $keyboard;
+        }
+
+        $this->sendText($msg->getChatId(), $html, $options);
+    }
+
+    /**
+     * 發送指令說明選單 (?)
+     */
+    public function replyFlexMsg(object $msg, array $issue): void
+    {
+        foreach ($issue as $category => $commands) {
+            $title = ($category === '?') ? '📜 基本指令' : '⚔️ 打王指令';
+
+            $buttons = [];
+            foreach ($commands as $label => $commandText) {
+                $buttons[] = [
+                    'text' => $label,
+                    'callback_data' => $commandText,
+                ];
+            }
+
+            $html = "<b>{$title}</b>\n請點擊下方按鈕進行操作 👇";
+
+            $this->sendText($msg->getChatId(), $html, [
+                'parse_mode' => 'HTML',
+                'reply_markup' => ['inline_keyboard' => array_chunk($buttons, 2)],
+            ]);
+        }
+    }
+
+    /**
+     * 發送戰鬥資訊面板
+     */
+    public function replyInfoFlexMsg(object $msg, array $infoData, array $quickReply = []): void
+    {
+        $html = $this->formatBattleStatusHtml($infoData);
+
+        $options = ['parse_mode' => 'HTML'];
+        $keyboard = $this->buildQuickReplyKeyboard($quickReply);
+        if ($keyboard) {
+            $options['reply_markup'] = $keyboard;
+        }
+
+        $this->sendText($msg->getChatId(), $html, $options);
+    }
+
+    /**
+     * 發送戰鬥紀錄（與狀態面板合併為單一戰鬥卡，點擊按鈕時原地更新）
+     */
+    public function replyBattleLogFlexMsg(object $msg, array $logs, array $quickReply = [], ?array $infoData = null): void
+    {
+        $heroName = $infoData['hero']['name'] ?? null;
+        $bossName = $infoData['boss']['name'] ?? null;
+
+        $logBlock = $this->formatBattleLogsBlock($logs, $heroName, $bossName);
+
+        if ($infoData) {
+            $html = $this->formatBattleStatusHtml($infoData) . "\n\n" . $logBlock;
+        } else {
+            $html = "🏁 <b>戰鬥結算</b>\n━━━━━━━━━━━━━━━━\n\n" . $logBlock;
+        }
+
+        $options = ['parse_mode' => 'HTML'];
+        $keyboard = $this->buildQuickReplyKeyboard($quickReply);
+        if ($keyboard) {
+            $options['reply_markup'] = $keyboard;
+        }
+
+        // 若是從面板按鈕觸發：沒被洗上去就原地更新；被洗上去超過 5 則就清掉舊按鈕並重發到最底下
+        if ($msg instanceof TelegramRequestEntity && $msg->isCallback() && $msg->getMessageId()) {
+            $latestMsgId = (int) Cache::get("tg:latest_msg:{$msg->getChatId()}", 0);
+            $isBuried = $latestMsgId > 0 && ($latestMsgId - $msg->getMessageId()) > 5;
+
+            if (!$isBuried) {
+                if ($this->editText($msg->getChatId(), $msg->getMessageId(), $html, $options)) {
+                    return;
+                }
+            } else {
+                $this->clearInlineKeyboard($msg->getChatId(), $msg->getMessageId());
+            }
+        }
+
+        $this->sendText($msg->getChatId(), $html, $options);
+    }
+
+    private function formatBattleStatusHtml(array $infoData): string
+    {
+        $hero = $infoData['hero'];
+        $boss = $infoData['boss'];
+
+        $heroHpBar = $this->buildProgressBar($hero['health_current'], $hero['health_max'], '🟩', '⬛');
+        $heroSpBar = $this->buildProgressBar($hero['rage_current'], 100, '🟨', '⬛');
+
+        $bossHpBar = $this->buildProgressBar($boss['health_current'], $boss['health_max'], '🟥', '⬛');
+        $bossSpBar = $this->buildProgressBar($boss['rage_current'], 100, '🟨', '⬛');
+
+        $bossEnrageBadge = !empty($boss['is_enraged']) ? ' 🔥<b>狂暴</b>' : '';
+
+        return "⚔️ <b>戰鬥狀態面板</b>\n"
+            . "━━━━━━━━━━━━━━━━\n"
+            . '🦸‍♂️ <b>' . $this->esc($hero['name']) . "</b> (Lv. {$hero['level']})\n"
+            . "<code>HP</code> {$heroHpBar} <code>{$hero['health_current']} / {$hero['health_max']}</code>\n"
+            . "<code>SP</code> {$heroSpBar} <code>{$hero['rage_current']} / 100</code>\n\n"
+            . '👿 <b>' . $this->esc($boss['name']) . "</b> (Lv. {$boss['level']}){$bossEnrageBadge}\n"
+            . "<code>HP</code> {$bossHpBar} <code>{$boss['health_current']} / {$boss['health_max']}</code>\n"
+            . "<code>SP</code> {$bossSpBar} <code>{$boss['rage_current']} / 100</code>";
+    }
+
+    private function formatBattleLogsBlock(array $logs, ?string $heroName, ?string $bossName): string
+    {
+        $lines = ['📜 <b>本回合戰報</b>'];
+        foreach ($logs as $log) {
+            $escaped = $this->esc((string) $log);
+            // 高亮數字（傷害／補血數值）
+            $escaped = preg_replace('/\b(\d+)\b/', '<code>$1</code>', $escaped);
+            if ($heroName) {
+                $escapedName = $this->esc($heroName);
+                $escaped = str_replace($escapedName, "<b>{$escapedName}</b>", $escaped);
+            }
+            if ($bossName) {
+                $escapedBoss = $this->esc($bossName);
+                $escaped = str_replace($escapedBoss, "<b>{$escapedBoss}</b>", $escaped);
+            }
+            $lines[] = "▸ {$escaped}";
+        }
+
+        return '<blockquote>' . implode("\n", $lines) . '</blockquote>';
+    }
+
+    private function editText(string $chatId, int $messageId, string $text, array $options = []): bool
+    {
+        if (mb_strlen($text) > 4000) {
+            return false;
+        }
+
+        $payload = array_merge([
+            'chat_id' => $chatId,
+            'message_id' => $messageId,
+            'text' => $text,
+        ], $options);
+
+        return $this->postApi('editMessageText', $payload);
+    }
+
+    private function clearInlineKeyboard(string $chatId, int $messageId): void
+    {
+        $this->postApi('editMessageReplyMarkup', [
+            'chat_id' => $chatId,
+            'message_id' => $messageId,
+            'reply_markup' => ['inline_keyboard' => []],
+        ]);
+    }
+
+    /**
+     * 發送按鈕樣板訊息
+     */
+    public function replyButtonsTemplateMsg(
+        object $msg,
+        string $altText,
+        ?string $title,
+        string $text,
+        array $actions = [],
+        bool $isQuote = false,
+        ?string $thumbnailImageUrl = null
+    ): void {
+        $html = '';
+        if ($title) {
+            $html .= '<b>' . $this->esc($title) . "</b>\n";
+        }
+        $html .= $this->esc($text);
+
+        $buttons = [];
+        foreach ($actions as $action) {
+            $label = $action['label'] ?? '了解';
+            if (($action['type'] ?? 'message') === 'uri' && !empty($action['uri'])) {
+                $buttons[] = ['text' => $label, 'url' => $action['uri']];
+            } else {
+                $buttons[] = ['text' => $label, 'callback_data' => $action['text'] ?? $label];
+            }
+        }
+
+        $options = ['parse_mode' => 'HTML'];
+        if (!empty($buttons)) {
+            $options['reply_markup'] = ['inline_keyboard' => array_chunk($buttons, 2)];
+        }
+        if ($isQuote && $msg->getMessageId()) {
+            $options['reply_parameters'] = ['message_id' => $msg->getMessageId()];
+        }
+
+        $this->sendText($msg->getChatId(), $html, $options);
+    }
+
+    /**
+     * 回覆錯字排行榜
+     */
+    public function replyTypoLeaderboardFlexMsg(object $msg, $leaders, string $timeLabel = '本週'): void
+    {
+        $medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
+        $lines = ["🏆 <b>" . $this->esc($timeLabel) . '錯字王排行榜</b>', '━━━━━━━━━━━━━━━━'];
+
+        if (empty($leaders) || count($leaders) === 0) {
+            $lines[] = $this->esc("{$timeLabel}還沒有人打錯字哦！繼續保持！");
+        } else {
+            foreach ($leaders as $index => $leader) {
+                $medal = $medals[$index] ?? '🏅';
+                $name = $this->esc($leader->user->name ?? '未知英雄');
+                $count = (int) $leader->total;
+                $lines[] = "{$medal} <b>{$name}</b> — <code>{$count} 次</code>";
+            }
+        }
+
+        $this->sendText($msg->getChatId(), implode("\n", $lines), ['parse_mode' => 'HTML']);
+    }
+
+    /**
+     * 回覆個人錯字統計
+     */
+    public function replyPersonalTypoFlexMsg(object $msg, $userName, $typos, string $timeLabel = '本週'): void
+    {
+        $lines = [
+            '👤 <b>' . $this->esc($userName) . ' ' . $this->esc($timeLabel) . '錯字紀錄</b>',
+            '━━━━━━━━━━━━━━━━',
+        ];
+
+        if (empty($typos) || count($typos) === 0) {
+            $lines[] = $this->esc("太完美了！你{$timeLabel}沒有任何錯字紀錄！");
+        } else {
+            foreach ($typos as $typo) {
+                $wrong = $this->esc($typo->typo->wrong ?? '未知錯字');
+                $correct = $this->esc($typo->typo->correct ?? '?');
+                $count = (int) $typo->total;
+                $lines[] = "• {$wrong} 👉 <b>{$correct}</b> (<code>{$count} 次</code>)";
+            }
+        }
+
+        $this->sendText($msg->getChatId(), implode("\n", $lines), ['parse_mode' => 'HTML']);
+    }
+
+    /**
+     * 回覆熱門易錯字排行榜
+     */
+    public function replyTopTyposFlexMsg(object $msg, $typos, string $timeLabel = '本週'): void
+    {
+        $medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
+        $lines = ['🔥 <b>' . $this->esc($timeLabel) . '熱門易錯字</b>', '━━━━━━━━━━━━━━━━'];
+
+        if (empty($typos) || count($typos) === 0) {
+            $lines[] = $this->esc("{$timeLabel}還沒有任何錯字紀錄！");
+        } else {
+            foreach ($typos as $index => $typo) {
+                $medal = $medals[$index] ?? '🏅';
+                $wrong = $this->esc($typo->typo->wrong ?? '未知錯字');
+                $correct = $this->esc($typo->typo->correct ?? '?');
+                $count = (int) $typo->total;
+                $lines[] = "{$medal} {$wrong} 👉 <b>{$correct}</b> (<code>{$count} 次</code>)";
+            }
+        }
+
+        $this->sendText($msg->getChatId(), implode("\n", $lines), ['parse_mode' => 'HTML']);
+    }
+
+    private function buildQuickReplyKeyboard(array $quickReply): ?array
+    {
+        $rows = $this->buildQuickReplyRows($quickReply);
+
+        return !empty($rows) ? ['inline_keyboard' => $rows] : null;
+    }
+
+    private function buildQuickReplyRows(array $quickReply): array
+    {
+        if (empty($quickReply)) {
+            return [];
+        }
+
+        $labelMap = [
+            '?' => '指令說明',
+            '打王' => '召喚 Boss',
+            '忘記' => '忘記圖片',
+            '秀角' => '英雄列表',
+            '加圖' => '新增圖片',
+            '抽' => '抽張圖片',
+            '攻擊' => '攻擊',
+            '治療' => '治療',
+            '防禦' => '防禦',
+            '大招' => '大招',
+        ];
+
+        $generalButtons = [];
+        $battleButtons = [];
+        $battleCommands = ['攻擊', '治療', '防禦', '大招'];
+
+        foreach ($quickReply as $commandText => $emoji) {
+            $displayLabel = $labelMap[$commandText] ?? $commandText;
+            $button = [
+                'text' => "{$emoji} {$displayLabel}",
+                'callback_data' => (string) $commandText,
+            ];
+
+            if (in_array($commandText, $battleCommands, true)) {
+                $battleButtons[] = $button;
+            } else {
+                $generalButtons[] = $button;
+            }
+        }
+
+        $rows = !empty($generalButtons) ? array_chunk($generalButtons, 3) : [];
+        if (!empty($battleButtons)) {
+            $rows = array_merge($rows, array_chunk($battleButtons, 4));
+        }
+
+        return $rows;
+    }
+
+    private function buildProgressBar(int $current, int $max, string $fillEmoji, string $emptyEmoji, int $length = 10): string
+    {
+        if ($max <= 0) {
+            return str_repeat($emptyEmoji, $length);
+        }
+
+        $percentage = max(0, min(1, $current / $max));
+        $filled = (int) round($percentage * $length);
+
+        return str_repeat($fillEmoji, $filled) . str_repeat($emptyEmoji, $length - $filled);
+    }
+
+    private function esc(string $text): string
+    {
+        return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    private function sendText(string $chatId, string $text, array $options = []): void
+    {
+        // Telegram 單則訊息上限為 4096 字元
+        $chunks = $this->splitText($text, 4000);
+        $lastIndex = count($chunks) - 1;
+
+        foreach ($chunks as $index => $chunk) {
+            $payload = array_merge([
+                'chat_id' => $chatId,
+                'text' => $chunk,
+            ], $options);
+
+            // 只有最後一段附加按鈕，避免重複出現
+            if ($index !== $lastIndex) {
+                unset($payload['reply_markup']);
+            }
+            if ($index > 0) {
+                unset($payload['reply_parameters']);
+            }
+
+            $ok = $this->postApi('sendMessage', $payload);
+            // 若 HTML 格式偶發解析失敗，退回純文字重送，確保使用者能收到回覆
+            if (!$ok && isset($payload['parse_mode'])) {
+                unset($payload['parse_mode']);
+                $payload['text'] = strip_tags($chunk);
+                $this->postApi('sendMessage', $payload);
+            }
+        }
+    }
+
+    private function splitText(string $text, int $maxLength): array
+    {
+        if (mb_strlen($text) <= $maxLength) {
+            return [$text];
+        }
+
+        $chunks = [];
+        while (mb_strlen($text) > $maxLength) {
+            $chunks[] = mb_substr($text, 0, $maxLength);
+            $text = mb_substr($text, $maxLength);
+        }
+        if ($text !== '') {
+            $chunks[] = $text;
+        }
+
+        return $chunks;
+    }
+
+    private function http(int $timeout = 15): \Illuminate\Http\Client\PendingRequest
+    {
+        $sslVerify = config('services.telegram.ssl_verify');
+        $verify = $sslVerify !== null ? filter_var($sslVerify, FILTER_VALIDATE_BOOLEAN) : !app()->environment('local');
+
+        return Http::withOptions(['verify' => $verify])->timeout($timeout);
+    }
+
+    private function postApi(string $method, array $payload): bool
+    {
+        try {
+            $response = $this->http(15)->post("{$this->apiBase}/{$method}", $payload);
+
+            if (!$response->successful()) {
+                Log::error("Telegram {$method} error: " . $response->body());
+
+                return false;
+            }
+
+            // 記錄機器人自己發出的最新 message_id，用於判斷戰鬥卡是否被洗上去
+            if (in_array($method, ['sendMessage', 'sendPhoto'], true) && isset($payload['chat_id'])) {
+                $sentMessageId = $response->json('result.message_id');
+                if ($sentMessageId) {
+                    Cache::put("tg:latest_msg:{$payload['chat_id']}", (int) $sentMessageId, now()->addHours(6));
+                }
+            }
+
+            return true;
+        } catch (\Throwable $e) {
+            Log::error("Telegram {$method} exception: " . $e->getMessage());
+
+            return false;
+        }
+    }
+}

@@ -16,6 +16,13 @@ class TypoListenGroupModel extends Model
             ->exists();
     }
 
+    public static function isAiEnabled(string $channelId): bool
+    {
+        return self::where('channel_id', $channelId)
+            ->where('is_ai_active', 1)
+            ->exists();
+    }
+
     /**
      * Get all active typo-listening groups.
      */
@@ -30,9 +37,9 @@ class TypoListenGroupModel extends Model
     public static function getAiPrompt(string $channelId): ?string
     {
         $group = self::where('channel_id', $channelId)
-            ->where('is_active', 1)
+            ->where('is_ai_active', 1)
             ->first();
-            
+
         return $group ? $group->ai_prompt : null;
     }
 }

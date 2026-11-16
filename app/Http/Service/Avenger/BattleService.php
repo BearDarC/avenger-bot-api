@@ -104,6 +104,8 @@ class BattleService
                 'health_current' => $info_user_boss->boss_health,
                 'health_max'     => $info_user_boss->bossLevel->health,
                 'rage_current'   => $info_user_boss->boss_rage,
+                'is_enraged'     => $info_user_boss->bossLevel->health > 0
+                    && ($info_user_boss->boss_health / $info_user_boss->bossLevel->health) < 0.35,
             ]
         ];
     }
@@ -272,8 +274,17 @@ class BattleService
                     $text[]                  = $hero_name . '升級了';
                 }
 
-                // BOSS行動
-                $boss_actions = ['ATTACK', 'HEALTH', 'DEFENSE', 'DAZE'];
+                // BOSS行動（血量低於 35% 進入狂暴狀態）
+                $wasEnraged    = $boss_base->health > 0 && ($info_user_boss->boss_health / $boss_base->health) < 0.35;
+                $isBossEnraged = $boss_base->health > 0 && ($boss_update_health / $boss_base->health) < 0.35;
+                if (!$wasEnraged && $isBossEnraged)
+                {
+                    $text[] = '🔥 ' . $boss_name . '陷入狂暴狀態！攻擊力大幅提升！';
+                }
+
+                $boss_actions = $isBossEnraged
+                    ? ['ATTACK', 'ATTACK', 'ATTACK', 'DEFENSE', 'HEALTH']
+                    : ['ATTACK', 'HEALTH', 'DEFENSE', 'DAZE'];
                 $boss_action  = $boss_actions[array_rand($boss_actions)];
 
                 $boss_act_dmg = 0;
@@ -283,6 +294,7 @@ class BattleService
                     case 'ATTACK':
                         $rage = ($boss_update_rage == 100) ? 1 : 0;
                         if ($rage) $tmp_damage = ($hero_update_health <= 10) ? $hero_update_health : floor($hero_update_health / 2);
+                        if ($isBossEnraged) $tmp_damage = floor($tmp_damage * 1.4);
 
                         $isBossCrit    = rand(1, 100) === 1;
                         $boss_base_dmg = $tmp_damage * ($isBossCrit ? 1.5 : 1);

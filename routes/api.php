@@ -2,8 +2,8 @@
 
 use App\Http\Controllers\Backend\BossLevelApiController;
 use App\Http\Controllers\Backend\heroLevelApiController;
+use App\Http\Controllers\BotWebhookController;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\LineBotApiController;
 use App\Http\Controllers\Backend\HeroApiController;
 use App\Http\Controllers\Backend\BossApiController;
 
@@ -23,8 +23,9 @@ use App\Http\Controllers\Backend\BossApiController;
 //});
 
 
-Route::post('/line', [LineBotApiController::class, 'webhook']);
-Route::get('/info', [LineBotApiController::class, 'info']);
+Route::post('/line', [BotWebhookController::class, 'line']);
+Route::post('/telegram', [BotWebhookController::class, 'telegram']);
+Route::get('/info', [BotWebhookController::class, 'info']);
 
 // 驗證管理員授權碼是否正確
 Route::post('/auth/verify', function (\Illuminate\Http\Request $request) {

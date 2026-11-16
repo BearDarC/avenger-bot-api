@@ -39,4 +39,14 @@ return [
         'chat_max_limit' => env('GEMINI_CHAT_MAX_LIMIT', 10),
     ],
 
+    'line' => [
+        'destination' => env('LINEBOT_DESTINATION', 'Uefe30de3b397426776d7881f595de10a'),
+    ],
+
+    'telegram' => [
+        'bot_token' => env('TELEGRAM_BOT_TOKEN'),
+        'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
+        'ssl_verify' => env('TELEGRAM_SSL_VERIFY'),
+    ],
+
 ];

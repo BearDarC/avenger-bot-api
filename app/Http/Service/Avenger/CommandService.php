@@ -14,7 +14,6 @@ use App\Models\UserBossAbilityModel;
 use App\Models\UserListModel;
 use App\Models\UserSelectHeroModel;
 use Carbon\Carbon;
-use Discord\Discord;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
@@ -65,18 +64,17 @@ class CommandService
 
     private array $hero = [];
 
-    private MessageService|DiscordMessageService $messageService;
+    private MessageSenderInterface $messageService;
 
     private string $platform;
 
-    public function __construct(string $platform = 'line', ?Discord $discord = null)
+    public function __construct(string $platform = 'line')
     {
         $this->platform = $platform;
-        if ($platform === 'discord') {
-            $this->messageService = new DiscordMessageService($discord);
-        } else {
-            $this->messageService = new MessageService;
-        }
+        $this->messageService = match ($platform) {
+            'telegram' => new TelegramMessageService(),
+            default => new LineMessageService(),
+        };
 
         // 英雄列表
         $tmp = HeroListModel::all();
@@ -135,6 +133,7 @@ class CommandService
                 // 優化：直接使用 findByLineId 找到模型後刪除，更符合 Eloquent 風格
                 $user = UserListModel::findByLineId($channel);
                 $user?->delete(); // 關聯刪除應在 Model 層用事件處理
+                TypoListenGroupModel::where('channel_id', $channel)->delete();
                 break;
         }
     }
@@ -183,6 +182,40 @@ class CommandService
             } else {
                 $this->sendToastFlexMsg($lineEventsRequestData, "格式錯誤！請輸入如：\n白名單 睡覺的", [], '#E53935', false, '格式錯誤');
             }
+
+            return;
+        }
+
+        if ($command == '加字錯字事件') {
+            TypoListenGroupModel::updateOrCreate(
+                ['channel_id' => $channel],
+                ['is_active' => 1]
+            );
+            $this->sendToastFlexMsg($lineEventsRequestData, '已開啟此頻道的錯字檢查功能！', [], '#00B900', false, '開啟成功');
+
+            return;
+        }
+
+        if ($command == '移除錯字事件') {
+            TypoListenGroupModel::where('channel_id', $channel)->update(['is_active' => 0]);
+            $this->sendToastFlexMsg($lineEventsRequestData, '已關閉此頻道的錯字檢查功能！', [], '#FF9800', false, '移除成功');
+
+            return;
+        }
+
+        if ($command == '開啟AI互動') {
+            TypoListenGroupModel::updateOrCreate(
+                ['channel_id' => $channel],
+                ['is_ai_active' => 1]
+            );
+            $this->sendToastFlexMsg($lineEventsRequestData, '已開啟此頻道的 AI 互動功能！', [], '#00B900', false, '開啟成功');
+
+            return;
+        }
+
+        if ($command == '關閉AI互動') {
+            TypoListenGroupModel::where('channel_id', $channel)->update(['is_ai_active' => 0]);
+            $this->sendToastFlexMsg($lineEventsRequestData, '已關閉此頻道的 AI 互動功能！', [], '#FF9800', false, '移除成功');
 
             return;
         }
@@ -391,7 +424,7 @@ class CommandService
                 break;
             default:
                 $isAiChatEnabled = config('services.gemini.ai_chat_enabled', true);
-                $isGroupEnabled = TypoListenGroupModel::isTypoCheckEnabled($channel);
+                $isGroupEnabled = TypoListenGroupModel::isAiEnabled($channel);
                 if ($isAiChatEnabled && $isGroupEnabled) {
                     $heroName = $this->getHeroName($channel);
                     $customPrompt = TypoListenGroupModel::getAiPrompt($channel);
@@ -562,7 +595,7 @@ class CommandService
 
         // 1. 如果使用者不存在，則建立
         if (! $user) {
-            $displayName = ($this->platform === 'line' && method_exists($this->messageService, 'getProfile'))
+            $displayName = (in_array($this->platform, ['line', 'telegram'], true) && method_exists($this->messageService, 'getProfile'))
                 ? $this->messageService->getProfile($lineId, $sourceId)
                 : null;
 
@@ -576,7 +609,7 @@ class CommandService
         }
 
         $needsUpdate = empty($user->name) ||
-            ($this->platform === 'line' && (empty($user->name_updated_at) || Carbon::parse($user->name_updated_at)->diffInDays(now()) >= 7));
+            (in_array($this->platform, ['line', 'telegram'], true) && (empty($user->name_updated_at) || Carbon::parse($user->name_updated_at)->diffInDays(now()) >= 7));
 
         if ($needsUpdate && method_exists($this->messageService, 'getProfile')) {
             $displayName = $this->messageService->getProfile($lineId, $sourceId);

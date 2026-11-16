@@ -6,7 +6,7 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Support\Facades\Log;
 
-class MessageService
+class LineMessageService implements MessageSenderInterface
 {
     private Client $client;
     private array $headers;
