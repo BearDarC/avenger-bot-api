@@ -352,7 +352,12 @@ class TelegramMessageService implements MessageSenderInterface
     {
         $lines = ['📜 <b>本回合戰報</b>'];
         foreach ($logs as $log) {
-            $escaped = $this->esc((string) $log);
+            $formattedLog = str_replace(
+                ['發動攻擊 ', '爆氣攻擊 ', '咆哮攻擊 '],
+                ["發動攻擊\n  ", "爆氣攻擊\n  ", "咆哮攻擊\n  "],
+                (string) $log
+            );
+            $escaped = $this->esc($formattedLog);
             // 高亮數字（傷害／補血數值）
             $escaped = preg_replace('/\b(\d+)\b/', '<code>$1</code>', $escaped);
             if ($heroName) {
