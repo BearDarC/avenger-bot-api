@@ -186,7 +186,7 @@ class CommandService
             return;
         }
 
-        if ($command == '加字錯字事件') {
+        if ($command == '加入錯字事件') {
             $data = ['is_active' => 1];
             if (method_exists($lineEventsRequestData, 'getChatName') && $lineEventsRequestData->getChatName()) {
                 $data['name'] = mb_substr($lineEventsRequestData->getChatName(), 0, 100);
