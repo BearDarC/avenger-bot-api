@@ -10,7 +10,7 @@ interface MessageSenderInterface
 
     public function getImageContent(string $id);
 
-    public function replyTextMsg(BotRequestInterface $msg, $text, array $quickReply, bool $isQuote): void;
+    public function replyTextMsg(BotRequestInterface $msg, $text, array $quickReply, bool|string $isQuote): void;
 
     public function replyImgMsg(BotRequestInterface $msg, string $url, array $quickReply): void;
 

@@ -67,14 +67,16 @@ class TelegramMessageService implements MessageSenderInterface
     /**
      * 發送純文字訊息
      */
-    public function replyTextMsg(object $msg, $text, array $quickReply = [], bool $isQuote = false): void
+    public function replyTextMsg(object $msg, $text, array $quickReply = [], bool|string $isQuote = false): void
     {
         if (is_array($text)) {
             $text = implode("\n", $text);
         }
 
         $options = [];
-        if ($isQuote && $msg->getMessageId()) {
+        if (is_string($isQuote) && is_numeric($isQuote)) {
+            $options['reply_parameters'] = ['message_id' => (int) $isQuote];
+        } elseif ($isQuote && $msg->getMessageId()) {
             $options['reply_parameters'] = ['message_id' => $msg->getMessageId()];
         }
 

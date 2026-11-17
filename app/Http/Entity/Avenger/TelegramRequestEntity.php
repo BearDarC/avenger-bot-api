@@ -153,6 +153,7 @@ class TelegramRequestEntity implements BotRequestInterface
                 'type' => 'text',
                 'text' => $text,
                 'id' => (string) ($message['message_id'] ?? ''),
+                'quoteToken' => isset($message['message_id']) ? (string) $message['message_id'] : null,
             ];
 
             return $entity;
