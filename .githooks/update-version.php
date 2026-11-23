@@ -2,17 +2,8 @@
 
 declare(strict_types=1);
 
-if ($argc < 2) {
-    exit(0);
-}
-
-$commitMsgFile = $argv[1];
-if (!is_file($commitMsgFile)) {
-    exit(0);
-}
-
-$rawMsg = file_get_contents($commitMsgFile);
-if ($rawMsg === false) {
+$rawMsg = trim((string) shell_exec('git log -1 --pretty=%B'));
+if ($rawMsg === '') {
     exit(0);
 }
 
@@ -22,8 +13,9 @@ if ($firstLine === '') {
 }
 
 // 跳過 Merge、Revert 或明確標記 [skip-version] 的 commit
+$parentCount = count(array_filter(explode(' ', trim((string) shell_exec('git log -1 --pretty=%P')))));
 if (
-    file_exists('.git/MERGE_HEAD') ||
+    $parentCount > 1 ||
     str_starts_with($firstLine, 'Merge ') ||
     str_starts_with($firstLine, 'Revert ') ||
     str_contains($rawMsg, '[skip-version]')
@@ -82,7 +74,6 @@ if (is_file($changelogFile)) {
     $changelog = (string) file_get_contents($changelogFile);
     $changelog = str_replace("\r\n", "\n", $changelog);
 
-    // 插入在第一個既有版本號區塊 (## [v...) 之前
     if (preg_match('/^## \[v/m', $changelog, $posMatch, PREG_OFFSET_CAPTURE)) {
         $offset = $posMatch[0][1];
         $changelog = substr($changelog, 0, $offset) . $entry . substr($changelog, $offset);
@@ -94,5 +85,6 @@ if (is_file($changelogFile)) {
     file_put_contents($changelogFile, "# 版本更新記錄 (Changelog)\n\n---\n\n" . $entry);
 }
 
-// 將更新後的 VERSION 與 CHANGELOG.md 一併加入本次 commit
+// 將更新後的 VERSION 與 CHANGELOG.md 併入剛剛的 commit
 exec('git add VERSION CHANGELOG.md');
+exec('git commit --amend --no-edit --no-verify');

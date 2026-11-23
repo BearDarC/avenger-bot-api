@@ -1,2 +1,0 @@
-#!/bin/sh
-php "$(dirname "$0")/update-version.php" "$1"
