@@ -518,72 +518,173 @@ class TelegramMessageService implements MessageSenderInterface
     }
 
     /**
-     * 回覆錯字排行榜
+     * 回覆錯字排行榜（支援按鈕切換時間區間與原地更新）
      */
     public function replyTypoLeaderboardFlexMsg(object $msg, $leaders, string $timeLabel = '本週'): void
     {
         $medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
-        $lines = ["🏆 <b>" . $this->esc($timeLabel) . '錯字王排行榜</b>', '━━━━━━━━━━━━━━━━'];
+        $rows = [];
 
         if (empty($leaders) || count($leaders) === 0) {
-            $lines[] = $this->esc("{$timeLabel}還沒有人打錯字哦！繼續保持！");
+            $rows[] = '✨ ' . $this->esc("{$timeLabel}還沒有人打錯字哦！繼續保持！");
         } else {
             foreach ($leaders as $index => $leader) {
                 $medal = $medals[$index] ?? '🏅';
                 $name = $this->esc($leader->user->name ?? '未知英雄');
                 $count = (int) $leader->total;
-                $lines[] = "{$medal} <b>{$name}</b> — <code>{$count} 次</code>";
+                $rows[] = "{$medal} <b>{$name}</b> — <code>{$count} 次</code>";
             }
         }
 
-        $this->sendText($msg->getChatId(), implode("\n", $lines), ['parse_mode' => 'HTML']);
+        $html = $this->formatTypoCardHtml(
+            '🏆 <b>' . $this->esc($timeLabel) . '錯字王排行榜</b>',
+            $rows
+        );
+
+        $options = [
+            'parse_mode' => 'HTML',
+            'reply_markup' => $this->buildTypoReportKeyboard($msg, '錯字排行', $timeLabel),
+        ];
+
+        $this->sendOrEditTypoCard($msg, $html, $options);
     }
 
     /**
-     * 回覆個人錯字統計
+     * 回覆個人錯字統計（支援按鈕切換時間區間與原地更新）
      */
     public function replyPersonalTypoFlexMsg(object $msg, $userName, $typos, string $timeLabel = '本週'): void
     {
-        $lines = [
-            '👤 <b>' . $this->esc($userName) . ' ' . $this->esc($timeLabel) . '錯字紀錄</b>',
-            '━━━━━━━━━━━━━━━━',
-        ];
+        $rows = [];
 
         if (empty($typos) || count($typos) === 0) {
-            $lines[] = $this->esc("太完美了！你{$timeLabel}沒有任何錯字紀錄！");
+            $rows[] = '✨ ' . $this->esc("太完美了！{$timeLabel}沒有任何錯字紀錄！");
         } else {
             foreach ($typos as $typo) {
                 $wrong = $this->esc($typo->typo->wrong ?? '未知錯字');
                 $correct = $this->esc($typo->typo->correct ?? '?');
                 $count = (int) $typo->total;
-                $lines[] = "• {$wrong} 👉 <b>{$correct}</b> (<code>{$count} 次</code>)";
+                $rows[] = "• {$wrong} 👉 <b>{$correct}</b> (<code>{$count} 次</code>)";
             }
         }
 
-        $this->sendText($msg->getChatId(), implode("\n", $lines), ['parse_mode' => 'HTML']);
+        $html = $this->formatTypoCardHtml(
+            '👤 <b>' . $this->esc($userName) . ' ' . $this->esc($timeLabel) . '錯字紀錄</b>',
+            $rows
+        );
+
+        $rawText = (string) ($msg->getMessage()['text'] ?? '');
+        $isQueryOther = str_starts_with($rawText, '查錯字') || str_starts_with($rawText, '他的錯字');
+
+        $options = [
+            'parse_mode' => 'HTML',
+            'reply_markup' => $this->buildTypoReportKeyboard($msg, '我的錯字', $timeLabel, !$isQueryOther),
+        ];
+
+        $this->sendOrEditTypoCard($msg, $html, $options);
     }
 
     /**
-     * 回覆熱門易錯字排行榜
+     * 回覆熱門易錯字排行榜（支援按鈕切換時間區間與原地更新）
      */
     public function replyTopTyposFlexMsg(object $msg, $typos, string $timeLabel = '本週'): void
     {
         $medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
-        $lines = ['🔥 <b>' . $this->esc($timeLabel) . '熱門易錯字</b>', '━━━━━━━━━━━━━━━━'];
+        $rows = [];
 
         if (empty($typos) || count($typos) === 0) {
-            $lines[] = $this->esc("{$timeLabel}還沒有任何錯字紀錄！");
+            $rows[] = '✨ ' . $this->esc("{$timeLabel}還沒有任何錯字紀錄！");
         } else {
             foreach ($typos as $index => $typo) {
                 $medal = $medals[$index] ?? '🏅';
                 $wrong = $this->esc($typo->typo->wrong ?? '未知錯字');
                 $correct = $this->esc($typo->typo->correct ?? '?');
                 $count = (int) $typo->total;
-                $lines[] = "{$medal} {$wrong} 👉 <b>{$correct}</b> (<code>{$count} 次</code>)";
+                $rows[] = "{$medal} {$wrong} 👉 <b>{$correct}</b> (<code>{$count} 次</code>)";
             }
         }
 
-        $this->sendText($msg->getChatId(), implode("\n", $lines), ['parse_mode' => 'HTML']);
+        $html = $this->formatTypoCardHtml(
+            '🔥 <b>' . $this->esc($timeLabel) . '熱門易錯字</b>',
+            $rows
+        );
+
+        $options = [
+            'parse_mode' => 'HTML',
+            'reply_markup' => $this->buildTypoReportKeyboard($msg, '熱門錯字', $timeLabel),
+        ];
+
+        $this->sendOrEditTypoCard($msg, $html, $options);
+    }
+
+    private function formatTypoCardHtml(string $titleHtml, array $rows): string
+    {
+        $updatedAt = now()->format('H:i:s');
+
+        return "{$titleHtml}\n"
+            . "🕒 <code>更新時間 {$updatedAt}</code>\n"
+            . "━━━━━━━━━━━━━━━━\n"
+            . '<blockquote>' . implode("\n", $rows) . '</blockquote>';
+    }
+
+    private function buildTypoReportKeyboard(
+        object $msg,
+        string $activeCommand,
+        string $timeLabel,
+        bool $includeTimeFilters = true
+    ): array {
+        $keyboard = [];
+
+        if ($includeTimeFilters) {
+            $periods = ['本週', '上週', '本月', '全部'];
+            $timeButtons = [];
+            foreach ($periods as $period) {
+                $label = $period === $timeLabel ? "✓ {$period}" : $period;
+                $timeButtons[] = [
+                    'text' => $label,
+                    'callback_data' => "{$activeCommand} {$period}",
+                ];
+            }
+            $keyboard[] = $timeButtons;
+        }
+
+        $isGroup = ($msg->getSource()['type'] ?? '') === 'group';
+        if ($isGroup) {
+            $tabs = [
+                '錯字排行' => '🏆 錯字排行',
+                '熱門錯字' => '🔥 熱門錯字',
+                '我的錯字' => '👤 我的錯字',
+            ];
+            $tabButtons = [];
+            foreach ($tabs as $cmd => $label) {
+                $isActive = $includeTimeFilters && $cmd === $activeCommand;
+                $tabButtons[] = [
+                    'text' => $isActive ? "🔄 {$cmd}" : $label,
+                    'callback_data' => "{$cmd} {$timeLabel}",
+                ];
+            }
+            $keyboard[] = $tabButtons;
+        } elseif ($includeTimeFilters) {
+            $keyboard[] = [[
+                'text' => '🔄 重新整理',
+                'callback_data' => "{$activeCommand} {$timeLabel}",
+            ]];
+        }
+
+        return ['inline_keyboard' => $keyboard];
+    }
+
+    private function sendOrEditTypoCard(object $msg, string $html, array $options): void
+    {
+        if ($msg instanceof TelegramRequestEntity && $msg->isCallback() && $msg->getMessageId()) {
+            $latestMsgId = (int) Cache::get("tg:latest_msg:{$msg->getChatId()}", 0);
+            $isBuried = $latestMsgId > 0 && ($latestMsgId - $msg->getMessageId()) > 5;
+
+            if (!$isBuried && $this->editText($msg->getChatId(), $msg->getMessageId(), $html, $options)) {
+                return;
+            }
+        }
+
+        $this->sendText($msg->getChatId(), $html, $options);
     }
 
     private function buildQuickReplyKeyboard(array $quickReply): ?array

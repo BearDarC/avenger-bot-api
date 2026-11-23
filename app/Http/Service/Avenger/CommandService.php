@@ -660,10 +660,12 @@ class CommandService
      */
     private function handleTypoReportCommands(string $command, string $content, $lineEventsRequestData, ?int $user_id, ?string $checkUserId, string $channel): void
     {
+        $isGroup = ($lineEventsRequestData->getSource()['type'] ?? '') === 'group';
+
         switch ($command) {
             case '錯字排行':
                 // 防呆：錯字排行指令只應在群組內使用
-                if (! Str::startsWith($channel, 'C')) {
+                if (! $isGroup) {
                     $this->sendToastFlexMsg($lineEventsRequestData, '「錯字排行」指令只能在群組中使用哦！', [], '#E53935', false, '指令錯誤');
                     break;
                 }
@@ -723,7 +725,7 @@ class CommandService
 
             case '熱門錯字':
                 // 防呆：熱門錯字指令只應在群組內使用
-                if (! Str::startsWith($channel, 'C')) {
+                if (! $isGroup) {
                     $this->sendToastFlexMsg($lineEventsRequestData, '「熱門錯字」指令只能在群組中使用哦！', [], '#E53935', false, '指令錯誤');
                     break;
                 }
