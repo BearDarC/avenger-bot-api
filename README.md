@@ -123,3 +123,9 @@ CharliePHP/AvengerBot/
     ├── api.php                         # 後台管理 RESTful API 路由
     └── web.php                         # 圖片伺服路由與 SPA 導向路由
 ```
+
+---
+
+## 📜 版本更新記錄
+
+詳細的過往版本變更與更新歷程，請參閱 [CHANGELOG.md](./CHANGELOG.md)。
