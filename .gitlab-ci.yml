@@ -1,0 +1,43 @@
+stages:
+  - lint
+  - test
+
+variables:
+  COMPOSER_ALLOW_SUPERUSER: "1"
+  COMPOSER_CACHE_DIR: "$CI_PROJECT_DIR/.composer-cache"
+
+cache:
+  key: "${CI_COMMIT_REF_SLUG}-composer"
+  paths:
+    - .composer-cache/
+    - vendor/
+
+.php-base:
+  image: php:8.4-cli
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq git unzip libzip-dev libsqlite3-dev > /dev/null
+    - docker-php-ext-install -j$(nproc) pdo_mysql pdo_sqlite zip > /dev/null
+    - curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+    - composer install --prefer-dist --no-interaction --no-progress
+    - cp -n .env.example .env || true
+    - php artisan key:generate --force
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+php-lint-and-pint:
+  extends: .php-base
+  stage: lint
+  script:
+    - find app config database routes tests -type f -name "*.php" -print0 | xargs -0 -n1 php -l
+    - ./vendor/bin/pint --test app/Http/Controllers/Backend app/Http/Controllers/BotWebhookController.php app/Http/Service/Avenger/LineMessageService.php app/Providers/AppServiceProvider.php routes/api.php tests
+    - php artisan scramble:analyze
+
+phpunit-tests:
+  extends: .php-base
+  stage: test
+  script:
+    - php artisan test --testdox
+    - php artisan scramble:export --path=openapi.json

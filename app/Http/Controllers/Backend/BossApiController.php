@@ -3,27 +3,17 @@
 namespace App\Http\Controllers\Backend;
 
 use App\Models\BossListModel;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller as BaseController;
 
-class BossApiController extends BaseController
+class BossApiController extends BackendApiController
 {
-    private function checkToken(Request $request): void
-    {
-        $serverToken = env('LINEBOT_ADMIN_SECRET');
-        $clientToken = $request->header('X-Admin-Token');
-        if ($clientToken !== $serverToken)
-        {
-            abort(403, '密碼錯誤，無權限操作');
-        }
-    }
-
     public function index(): array
     {
         return BossListModel::getBosses();
     }
 
-    public function store(Request $request): \Illuminate\Http\JsonResponse
+    public function store(Request $request): JsonResponse
     {
         $this->checkToken($request);
 
@@ -32,12 +22,9 @@ class BossApiController extends BaseController
         ]);
 
         $boss = BossListModel::getBossByName($request->name);
-        if ($boss)
-        {
+        if ($boss) {
             $message = 'Boss already exists';
-        }
-        else
-        {
+        } else {
             BossListModel::addBoss($request->name);
             $message = 'Added successfully';
         }
@@ -45,21 +32,20 @@ class BossApiController extends BaseController
         return response()->json(['message' => $message]);
     }
 
-    public function show(Request $request, $id): \Illuminate\Http\JsonResponse
+    public function show(Request $request, $id): JsonResponse
     {
         $this->checkToken($request);
 
         $boss = BossListModel::getBossById($id);
 
-        if ($boss)
-        {
+        if ($boss) {
             return response()->json($boss);
         }
 
         return response()->json(['message' => 'Boss does not exist'], 404);
     }
 
-    public function update(Request $request, $id): \Illuminate\Http\JsonResponse
+    public function update(Request $request, $id): JsonResponse
     {
         $this->checkToken($request);
 
@@ -68,32 +54,26 @@ class BossApiController extends BaseController
         ]);
 
         $boss = BossListModel::getBossById($id);
-        if ($boss)
-        {
+        if ($boss) {
             BossListModel::editBoss($id, $request->name);
             $message = 'Updated successfully';
-        }
-        else
-        {
+        } else {
             $message = 'Boss does not exist';
         }
 
         return response()->json(['message' => $message]);
     }
 
-    public function destroy(Request $request, $id): \Illuminate\Http\JsonResponse
+    public function destroy(Request $request, $id): JsonResponse
     {
         $this->checkToken($request);
 
         $boss = BossListModel::getBossById($id);
 
-        if ($boss)
-        {
+        if ($boss) {
             BossListModel::deleteBoss($id);
             $message = 'Deleted successfully';
-        }
-        else
-        {
+        } else {
             $message = 'Boss does not exist';
         }
 

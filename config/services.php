@@ -41,6 +41,12 @@ return [
 
     'line' => [
         'destination' => env('LINEBOT_DESTINATION', 'Uefe30de3b397426776d7881f595de10a'),
+        'channel_secret' => env('LINEBOT_CHANNEL_SECRET'),
+        'channel_access_token' => env('LINEBOT_CHARLIE_CHANNEL_ACCESS_TOKEN'),
+        'address' => env('LINEBOT_ADDRESS', 'https://api.line.me/v2/bot/message'),
+        'content_address' => env('LINEBOT_CONTENT_ADDRESS', 'https://api-data.line.me/v2/bot/message/'),
+        'photo_path' => env('APP_PHOTO_PATH', 'UploadPhoto'),
+        'admin_secret' => env('LINEBOT_ADMIN_SECRET'),
     ],
 
     'telegram' => [

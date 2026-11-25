@@ -15,7 +15,7 @@ return new class extends Migration
     {
         Schema::create('bot_user_select_boss_ability', function (Blueprint $table) {
             $table->integer('id', true);
-            $table->integer('user_id')->default(0)->unique('user_id');
+            $table->integer('user_id')->default(0)->unique();
             $table->integer('hero_id')->default(0);
             $table->integer('boss_id')->default(0);
             $table->integer('hero_level_id');

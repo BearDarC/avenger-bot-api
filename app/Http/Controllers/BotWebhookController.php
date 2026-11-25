@@ -26,16 +26,16 @@ class BotWebhookController extends BaseController
 
         if ($platform === 'telegram') {
             $expectedSecret = config('services.telegram.webhook_secret');
-            if (!empty($expectedSecret)) {
+            if (! empty($expectedSecret)) {
                 $headerSecret = $request->header('X-Telegram-Bot-Api-Secret-Token');
-                if (!hash_equals((string) $expectedSecret, (string) $headerSecret)) {
+                if (! hash_equals((string) $expectedSecret, (string) $headerSecret)) {
                     Log::channel('telegram')->warning('Telegram Webhook Secret 驗證失敗', ['ip' => $request->ip()]);
 
                     return response()->json(['message' => 'Forbidden'], 403);
                 }
             }
 
-            if (!empty($payload)) {
+            if (! empty($payload)) {
                 ProcessBotWebhook::dispatch('telegram', $payload);
             }
 
@@ -43,9 +43,23 @@ class BotWebhookController extends BaseController
         }
 
         if ($platform === 'line') {
+            $channelSecret = (string) config('services.line.channel_secret', '');
+            if ($channelSecret !== '') {
+                $signature = (string) $request->header('X-Line-Signature', '');
+                $expectedSignature = base64_encode(hash_hmac('sha256', $request->getContent(), $channelSecret, true));
+
+                if (! hash_equals($expectedSignature, $signature)) {
+                    Log::channel('line')->warning('LINE Webhook 簽章驗證失敗', ['ip' => $request->ip()]);
+
+                    return response()->json(['message' => 'Invalid signature'], 403);
+                }
+            }
+
             $expectedDestination = config('services.line.destination');
-            if ((empty($expectedDestination) || ($payload['destination'] ?? null) === $expectedDestination) && !empty($payload['events'])) {
-                ProcessBotWebhook::dispatch('line', $payload['events'][0]);
+            if ((empty($expectedDestination) || ($payload['destination'] ?? null) === $expectedDestination) && ! empty($payload['events'])) {
+                foreach ($payload['events'] as $event) {
+                    ProcessBotWebhook::dispatch('line', $event);
+                }
             }
 
             return response()->json('OK', 200);

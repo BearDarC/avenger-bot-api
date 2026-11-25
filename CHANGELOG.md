@@ -26,6 +26,13 @@
 
 ---
 
+## [v2.2.0] - 2026-11-25
+
+### 新增 (Added)
+- 導入 Scramble OpenAPI 文件、PHPUnit 自動化測試、LINE Webhook 驗簽與 GitLab CI
+
+---
+
 ## [v2.1.2] - 2026-11-23
 
 ### 調整 (Changed)

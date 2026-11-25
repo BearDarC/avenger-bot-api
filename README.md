@@ -96,33 +96,100 @@
 
 ---
 
-## 📂 專案核心架構
+## 📂 專案架構怎麼跑
+
+### 主要目錄
 
 ```text
 CharliePHP/AvengerBot/
 ├── app/
 │   ├── Ai/
-│   │   ├── Agents/GroupChatAgent.php    # Gemini AI Agent 角色設定與結構化 JSON 規範
-│   │   └── DTO/GroupChatResponse.php   # AI 回應強型別資料物件
+│   │   ├── Agents/GroupChatAgent.php       # Gemini AI 角色設定與 JSON 回應格式
+│   │   └── DTO/GroupChatResponse.php       # AI 回應資料物件
 │   ├── Console/Commands/
-│   │   └── DiscordBotRun.php           # Discord 機器人常駐監聽程式
+│   │   └── TelegramSetWebhook.php          # 設定 Telegram Webhook 的 Artisan 指令
 │   ├── Http/
 │   │   ├── Controllers/
-│   │   │   ├── LineBotApiController.php # LINE Webhook 接收點（非同步丟入佇列）
-│   │   │   └── Backend/                # 提供給 Vue 前端後台使用的 RESTful API
+│   │   │   ├── BotWebhookController.php    # LINE / Telegram Webhook 入口（驗完簽章就丟 Queue）
+│   │   │   └── Backend/                    # Vue 後台用的 API（都要帶 X-Admin-Token）
+│   │   │       ├── AuthApiController.php
+│   │   │       ├── BackendApiController.php
+│   │   │       ├── BossApiController.php
+│   │   │       ├── BossLevelApiController.php
+│   │   │       ├── HeroApiController.php
+│   │   │       ├── HeroLevelApiController.php
+│   │   │       └── TypoApiController.php
+│   │   ├── Entity/Avenger/
+│   │   │   ├── BotRequestInterface.php     # 跨平台訊息介面
+│   │   │   ├── LineEventsRequestEntity.php # LINE Webhook 事件封裝
+│   │   │   └── TelegramRequestEntity.php   # Telegram Update 事件封裝
 │   │   └── Service/Avenger/
-│   │       ├── BattleService.php       # RPG 戰鬥運算（血量、怒氣、暴擊與被動）
-│   │       ├── CommandService.php      # 核心指令分流器（LINE 與 Discord 共用業務邏輯）
-│   │       ├── GeminiService.php       # AI 聊天服務調度層
-│   │       ├── MessageService.php      # LINE Flex Message 卡片樣式組裝
-│   │       └── DiscordMessageService.php# Discord 訊息與元件封裝
+│   │       ├── BattleService.php           # RPG 打王戰鬥計算（血量、怒氣、暴擊、被動）
+│   │       ├── CommandService.php          # 指令分流（LINE 跟 Telegram 共用這套邏輯）
+│   │       ├── GeminiService.php           # 呼叫 Gemini AI 的服務層
+│   │       ├── LineMessageService.php      # 組裝 LINE Flex 卡片並呼叫 Reply API
+│   │       ├── MessageSenderInterface.php  # 各平台發訊介面
+│   │       ├── TelegramMessageService.php  # Telegram 訊息與按鈕封裝
+│   │       └── WelcomeService.php          # 判斷訊息/加群事件並轉交對應處理
 │   ├── Jobs/
-│   │   └── ProcessLineWebhook.php      # LINE 訊息非同步佇列任務
-│   └── Models/                         # Eloquent 資料庫模型
-└── routes/
-    ├── api.php                         # 後台管理 RESTful API 路由
-    └── web.php                         # 圖片伺服路由與 SPA 導向路由
+│   │   └── ProcessBotWebhook.php           # 真正處理機器人訊息的背景 Job
+│   ├── Models/                             # 資料庫 Model
+│   └── Providers/
+│       └── AppServiceProvider.php          # Scramble API 文件過濾與瀏覽權限設定
+├── config/
+│   ├── scramble.php                        # OpenAPI (Swagger) 文件設定
+│   └── services.php                        # LINE / Telegram / Gemini 金鑰與設定
+├── routes/
+│   ├── api.php                             # Webhook 與後台 API 路由
+│   └── web.php                             # 圖片讀取與 Vue SPA 導向路由
+├── tests/Feature/                          # PHPUnit 功能測試（後台 CRUD、LINE 驗簽、文件權限）
+├── .gitlab-ci.yml                          # GitLab CI 設定（Push / MR 自動跑檢查跟測試）
+├── docker-compose.yml                      # Apache + PHP 8.4 + MySQL 8.0 + Redis
+└── Dockerfile                              # 打包映像檔與 Supervisor（同時管 Apache 跟 Queue）
 ```
+
+### 訊息跟後台是怎麼串起來的
+
+1. **Webhook 先丟 Queue 再處理**：LINE 或 Telegram 的 Webhook 進來時，Controller 會先驗證請求來源，確認沒問題就直接把事件丟進 Queue 並回 `200 OK`，才不會讓平台等太久逾時。
+2. **背景 Worker 慢慢跑**：Docker 容器裡的 `supervisord` 會同時開著 Apache 跟 `queue:work`，背景接到任務後再去跑指令分流跟訊息回覆。
+3. **後台 API 授權保護**：提供給 Vue 後台使用的 API，需搭配管理員授權驗證才能操作。
+
+---
+
+## 📖 OpenAPI (Swagger) API 文件怎麼開
+
+這份文件是用 **`dedoc/scramble`** 直接掃描後台 API 生出來的（已排除 Webhook 入口），方便在本機看格式跟測 API：
+
+- **僅限本機瀏覽（資安考量）**：為了避免把後台 API 結構暴露在公開網路上，文件頁面設定**只有 `.env` 是 `APP_ENV=local` 才看得到**，正式環境預設關閉。
+- **怎麼測試需要登入的 API**：本機開啟後，在頁面右上角點 **Authorize**，填入管理員授權 Token 就能直接按 Try it out 測試。
+- **本機網址**：
+  - 互動式文件介面：`http://localhost:8000/docs/api`
+  - 原始 JSON：`http://localhost:8000/docs/api.json`
+- **匯出靜態 `openapi.json`**（供本機展示或匯入 Postman 用，已列入 `.gitignore` 避免誤傳至公開倉庫）：
+
+  ```bash
+  php artisan scramble:export --path=openapi.json
+  ```
+
+---
+
+## 🧪 本機怎麼跑測試
+
+測試是用 **PHPUnit 11** 搭 SQLite 記憶體資料庫（寫在 `phpunit.xml`），不用另外開 MySQL，也不會真的發請求去打 LINE 伺服器（LINE Reply API 已經用 `Http::fake()` 假資料接起來了）。
+
+```bash
+# 如果你的 php.ini 已經有開 pdo_sqlite，直接跑這行就好
+php artisan test --testdox
+
+# 如果本機 php.ini 還沒開 pdo_sqlite，用這行動態帶入副檔模組
+php -d extension=pdo_sqlite -d extension=sqlite3 vendor/phpunit/phpunit/phpunit --testdox
+
+# 檢查排版風格 (Laravel Pint) 與 OpenAPI 解析
+./vendor/bin/pint --test app/Http/Controllers/Backend app/Http/Controllers/BotWebhookController.php app/Http/Service/Avenger/LineMessageService.php app/Providers/AppServiceProvider.php routes/api.php tests
+php artisan scramble:analyze
+```
+
+根目錄的 `.gitlab-ci.yml` 已經接好了，之後只要 Push 或發 Merge Request 到 GitLab，CI 就會自動幫忙跑完語法檢查、Pint、Scramble 解析跟全部 PHPUnit 測試。
 
 ---
 
