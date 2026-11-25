@@ -82,7 +82,7 @@ class BackendApiCrudTest extends TestCase
             ->assertJsonFragment(['id' => $hero->id, 'name' => '鋼鐵人']);
 
         // Upload Image
-        $fakeImage = UploadedFile::fake()->image('ironman.jpg', 100, 100);
+        $fakeImage = UploadedFile::fake()->create('ironman.jpg', 10, 'image/jpeg');
         $uploadResponse = $this->post('/api/heroes/uploadImage/'.$hero->id, [
             'image' => $fakeImage,
         ], $this->adminHeaders());
