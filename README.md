@@ -5,7 +5,7 @@
 主要把原本乾扁單調的純文字訊息，全面改成精美又好點擊的卡片式介面 (LINE Flex Message)。專案內建了文字回合制 RPG 打王小遊戲、群組錯字糾察隊、英雄圖片庫，還串接了 **Google Gemini AI**，讓機器人會在群組聊天時自己抓話題突然插話吐槽。
 
 - **LINE 機器人 ID**：`@rsj9080r`
-- **使用技術**：PHP 8.4.28、Laravel 13、MySQL 8.0、Redis、LINE Messaging API、Discord PHP、Google Gemini (`laravel/ai`)
+- **使用技術**：PHP 8.4、Laravel 13、MySQL 8.0、Redis、LINE Messaging API、Telegram Bot API、Google Gemini (`laravel/ai`)、OpenAPI (Scramble)
 
 ---
 
@@ -111,7 +111,7 @@ CharliePHP/AvengerBot/
 │   ├── Http/
 │   │   ├── Controllers/
 │   │   │   ├── BotWebhookController.php    # LINE / Telegram Webhook 入口（驗完簽章就丟 Queue）
-│   │   │   └── Backend/                    # Vue 後台用的 API（都要帶 X-Admin-Token）
+│   │   │   └── Backend/                    # Vue 後台管理與統計 API
 │   │   │       ├── AuthApiController.php
 │   │   │       ├── BackendApiController.php
 │   │   │       ├── BossApiController.php
@@ -142,7 +142,7 @@ CharliePHP/AvengerBot/
 ├── routes/
 │   ├── api.php                             # Webhook 與後台 API 路由
 │   └── web.php                             # 圖片讀取與 Vue SPA 導向路由
-├── tests/Feature/                          # PHPUnit 功能測試（後台 CRUD、LINE 驗簽、文件權限）
+├── tests/Feature/                          # PHPUnit 功能測試
 ├── .gitlab-ci.yml                          # GitLab CI 設定（Push / MR 自動跑檢查跟測試）
 ├── docker-compose.yml                      # Apache + PHP 8.4 + MySQL 8.0 + Redis
 └── Dockerfile                              # 打包映像檔與 Supervisor（同時管 Apache 跟 Queue）
@@ -156,16 +156,12 @@ CharliePHP/AvengerBot/
 
 ---
 
-## 📖 OpenAPI (Swagger) API 文件怎麼開
+## 📖 OpenAPI (Swagger) API 文件
 
-這份文件是用 **`dedoc/scramble`** 直接掃描後台 API 生出來的（已排除 Webhook 入口），方便在本機看格式跟測 API：
+本機開發時可透過 **`dedoc/scramble`** 檢視後台 API 規格（已排除 Webhook 入口）：
 
-- **僅限本機瀏覽（資安考量）**：為了避免把後台 API 結構暴露在公開網路上，文件頁面設定**只有 `.env` 是 `APP_ENV=local` 才看得到**，正式環境預設關閉。
-- **怎麼測試需要登入的 API**：本機開啟後，在頁面右上角點 **Authorize**，填入管理員授權 Token 就能直接按 Try it out 測試。
-- **本機網址**：
-  - 互動式文件介面：`http://localhost:8000/docs/api`
-  - 原始 JSON：`http://localhost:8000/docs/api.json`
-- **匯出靜態 `openapi.json`**（供本機展示或匯入 Postman 用，已列入 `.gitignore` 避免誤傳至公開倉庫）：
+- **僅限本機瀏覽**：基於資安考量，僅在 `APP_ENV=local` 時開放 `/docs/api`（UI）與 `/docs/api.json`，正式環境預設關閉。
+- **匯出靜態規格檔**（已列入 `.gitignore`，僅供本機展示或匯入 Postman）：
 
   ```bash
   php artisan scramble:export --path=openapi.json
