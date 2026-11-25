@@ -173,26 +173,6 @@ CharliePHP/AvengerBot/
 
 ---
 
-## 🧪 本機怎麼跑測試
-
-測試是用 **PHPUnit 11** 搭 SQLite 記憶體資料庫（寫在 `phpunit.xml`），不用另外開 MySQL，也不會真的發請求去打 LINE 伺服器（LINE Reply API 已經用 `Http::fake()` 假資料接起來了）。
-
-```bash
-# 如果你的 php.ini 已經有開 pdo_sqlite，直接跑這行就好
-php artisan test --testdox
-
-# 如果本機 php.ini 還沒開 pdo_sqlite，用這行動態帶入副檔模組
-php -d extension=pdo_sqlite -d extension=sqlite3 vendor/phpunit/phpunit/phpunit --testdox
-
-# 檢查排版風格 (Laravel Pint) 與 OpenAPI 解析
-./vendor/bin/pint --test app/Http/Controllers/Backend app/Http/Controllers/BotWebhookController.php app/Http/Service/Avenger/LineMessageService.php app/Providers/AppServiceProvider.php routes/api.php tests
-php artisan scramble:analyze
-```
-
-根目錄的 `.gitlab-ci.yml` 已經接好了，之後只要 Push 或發 Merge Request 到 GitLab，CI 就會自動幫忙跑完語法檢查、Pint、Scramble 解析跟全部 PHPUnit 測試。
-
----
-
 ## 📜 版本更新記錄
 
 詳細的過往版本變更與更新歷程，請參閱 [CHANGELOG.md](./CHANGELOG.md)。
