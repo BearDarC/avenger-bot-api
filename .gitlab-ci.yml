@@ -33,11 +33,11 @@ php-lint-and-pint:
   script:
     - find app config database routes tests -type f -name "*.php" -print0 | xargs -0 -n1 php -l
     - php vendor/bin/pint --test app/Http/Controllers/Backend app/Http/Controllers/BotWebhookController.php app/Http/Service/Avenger/LineMessageService.php app/Providers/AppServiceProvider.php routes/api.php tests
-    - php artisan scramble:analyze
+    - DB_CONNECTION=sqlite DB_DATABASE=:memory: php artisan scramble:analyze
 
 phpunit-tests:
   extends: .php-base
   stage: test
   script:
     - php artisan test --testdox
-    - php artisan scramble:export --path=openapi.json
+    - DB_CONNECTION=sqlite DB_DATABASE=:memory: php artisan scramble:export --path=openapi.json
