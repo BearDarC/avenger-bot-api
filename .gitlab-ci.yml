@@ -5,6 +5,8 @@ stages:
 variables:
   COMPOSER_ALLOW_SUPERUSER: "1"
   COMPOSER_CACHE_DIR: "$CI_PROJECT_DIR/.composer-cache"
+  DB_CONNECTION: "sqlite"
+  DB_DATABASE: ":memory:"
 
 cache:
   key: "${CI_COMMIT_REF_SLUG}-composer"
@@ -33,11 +35,11 @@ php-lint-and-pint:
   script:
     - find app config database routes tests -type f -name "*.php" -print0 | xargs -0 -n1 php -l
     - php vendor/bin/pint --test app/Http/Controllers/Backend app/Http/Controllers/BotWebhookController.php app/Http/Service/Avenger/LineMessageService.php app/Providers/AppServiceProvider.php routes/api.php tests
-    - DB_CONNECTION=sqlite DB_DATABASE=:memory: php artisan scramble:analyze
+    - php artisan scramble:analyze
 
 phpunit-tests:
   extends: .php-base
   stage: test
   script:
     - php artisan test --testdox
-    - DB_CONNECTION=sqlite DB_DATABASE=:memory: php artisan scramble:export --path=openapi.json
+    - php artisan scramble:export --path=openapi.json
