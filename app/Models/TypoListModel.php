@@ -15,7 +15,7 @@ class TypoListModel extends Model
 
     public static function getTypoByWrongText(string $wrongText): object|null
     {
-        return self::where('wrong', $wrongText)->first();
+        return self::whereRaw('LOWER(wrong) = LOWER(?)', [$wrongText])->first();
     }
 
     public static function addTypo(string $wrongText, string $correctText): void

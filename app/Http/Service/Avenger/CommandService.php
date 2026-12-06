@@ -125,7 +125,8 @@ class CommandService
             case 'join':
             case 'follow':
                 // 優化：呼叫集中的使用者管理方法
-                $this->findOrCreateUser($channel);
+                $knownChatName = method_exists($lineEventsRequestData, 'getChatName') ? $lineEventsRequestData->getChatName() : null;
+                $this->findOrCreateUser($channel, null, $knownChatName);
                 $this->sendWelcomeMsg($lineEventsRequestData, $this->hero, $this->quickReply_1);
                 break;
             case 'leave':
@@ -187,7 +188,7 @@ class CommandService
         }
 
         if ($command == '加入錯字事件') {
-            $data = ['is_active' => 1];
+            $data = ['is_active' => true];
             if (method_exists($lineEventsRequestData, 'getChatName') && $lineEventsRequestData->getChatName()) {
                 $data['name'] = mb_substr($lineEventsRequestData->getChatName(), 0, 100);
             }
@@ -198,14 +199,14 @@ class CommandService
         }
 
         if ($command == '移除錯字事件') {
-            TypoListenGroupModel::where('channel_id', $channel)->update(['is_active' => 0]);
+            TypoListenGroupModel::where('channel_id', $channel)->update(['is_active' => false]);
             $this->sendToastFlexMsg($lineEventsRequestData, '已關閉此頻道的錯字檢查功能！', [], '#FF9800', false, '移除成功');
 
             return;
         }
 
         if ($command == '開啟AI互動') {
-            $data = ['is_ai_active' => 1];
+            $data = ['is_ai_active' => true];
             if (method_exists($lineEventsRequestData, 'getChatName') && $lineEventsRequestData->getChatName()) {
                 $data['name'] = mb_substr($lineEventsRequestData->getChatName(), 0, 100);
             }
@@ -216,7 +217,7 @@ class CommandService
         }
 
         if ($command == '關閉AI互動') {
-            TypoListenGroupModel::where('channel_id', $channel)->update(['is_ai_active' => 0]);
+            TypoListenGroupModel::where('channel_id', $channel)->update(['is_ai_active' => false]);
             $this->sendToastFlexMsg($lineEventsRequestData, '已關閉此頻道的 AI 互動功能！', [], '#FF9800', false, '移除成功');
 
             return;
@@ -239,7 +240,8 @@ class CommandService
         }
 
         // 優化：集中處理使用者/頻道的查找、建立與名稱更新
-        $user = $this->findOrCreateUser($channel);
+        $knownChatName = method_exists($lineEventsRequestData, 'getChatName') ? $lineEventsRequestData->getChatName() : null;
+        $user = $this->findOrCreateUser($channel, null, $knownChatName);
 
         // 如果是新建立的使用者/頻道，發送歡迎訊息並中止後續指令
         if ($user->wasRecentlyCreated) {
@@ -591,15 +593,20 @@ class CommandService
     /**
      * 集中處理使用者查找、建立與名稱更新的邏輯
      */
-    private function findOrCreateUser(string $lineId, ?string $sourceId = null): UserListModel
+    private function findOrCreateUser(string $lineId, ?string $sourceId = null, ?string $knownDisplayName = null): UserListModel
     {
         $user = UserListModel::findByLineId($lineId);
+        $knownDisplayName = is_string($knownDisplayName) ? trim($knownDisplayName) : null;
+        if ($knownDisplayName === '') {
+            $knownDisplayName = null;
+        }
 
         // 1. 如果使用者不存在，則建立
         if (! $user) {
-            $displayName = (in_array($this->platform, ['line', 'telegram'], true) && method_exists($this->messageService, 'getProfile'))
-                ? $this->messageService->getProfile($lineId, $sourceId)
-                : null;
+            $displayName = $knownDisplayName;
+            if ($displayName === null && in_array($this->platform, ['line', 'telegram'], true) && method_exists($this->messageService, 'getProfile')) {
+                $displayName = $this->messageService->getProfile($lineId, $sourceId);
+            }
 
             return UserListModel::create([
                 'userId' => $lineId,
@@ -613,10 +620,18 @@ class CommandService
         $needsUpdate = empty($user->name) ||
             (in_array($this->platform, ['line', 'telegram'], true) && (empty($user->name_updated_at) || Carbon::parse($user->name_updated_at)->diffInDays(now()) >= 7));
 
-        if ($needsUpdate && method_exists($this->messageService, 'getProfile')) {
-            $displayName = $this->messageService->getProfile($lineId, $sourceId);
-            if ($displayName && $displayName !== $user->name) {
-                $user->update(['name' => $displayName, 'name_updated_at' => now()]);
+        if ($needsUpdate) {
+            $displayName = $knownDisplayName;
+            if ($displayName === null && method_exists($this->messageService, 'getProfile')) {
+                $displayName = $this->messageService->getProfile($lineId, $sourceId);
+            }
+
+            if ($displayName) {
+                $updateData = ['name_updated_at' => now()];
+                if ($displayName !== $user->name) {
+                    $updateData['name'] = $displayName;
+                }
+                $user->update($updateData);
             }
         }
 
@@ -631,7 +646,8 @@ class CommandService
     private function handleTypoCheck($lineEventsRequestData, string $userMessage, string $checkUserId, string $channel): bool
     {
         // 確保發言的「個人」存在於資料庫中
-        $individualUser = $this->findOrCreateUser($checkUserId, $channel);
+        $knownDisplayName = method_exists($lineEventsRequestData, 'getDisplayName') ? $lineEventsRequestData->getDisplayName() : null;
+        $individualUser = $this->findOrCreateUser($checkUserId, $channel, $knownDisplayName);
         $internalUserId = $individualUser->id;
 
         $typoResult = $this->commandCheckTextTypo($userMessage, $internalUserId, $channel);

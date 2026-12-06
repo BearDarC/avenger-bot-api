@@ -123,6 +123,22 @@ class TelegramRequestEntity implements BotRequestInterface
         }
 
         if (!empty($message['photo'])) {
+            // 若附圖同時帶有文字說明（caption），優先以文字訊息解析，讓「傳圖＋指令」能正常觸發
+            $caption = trim((string) ($message['caption'] ?? ''));
+            if ($caption !== '') {
+                $caption = preg_replace('/^(\/\w+)@\w+/', '$1', $caption);
+
+                $entity->type = 'message';
+                $entity->message = [
+                    'type' => 'text',
+                    'text' => $caption,
+                    'id' => (string) ($message['message_id'] ?? ''),
+                    'quoteToken' => isset($message['message_id']) ? (string) $message['message_id'] : null,
+                ];
+
+                return $entity;
+            }
+
             // Telegram 圖片陣列依解析度由小到大排列，取最後一張最高畫質的 file_id
             $largestPhoto = end($message['photo']);
             $entity->type = 'message';

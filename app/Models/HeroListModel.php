@@ -20,7 +20,7 @@ class HeroListModel extends Model
 
     public static function getHeroByName(string $name): object|null
     {
-        return self::where('name', $name)->first(); // 修復了原本 where('id', $name) 試圖用字串找整數的 Bug
+        return self::whereRaw('LOWER(name) = LOWER(?)', [$name])->first();
     }
 
     public static function getHeroes(): array

@@ -23,28 +23,41 @@ class TelegramMessageService implements MessageSenderInterface
      */
     public function getProfile(string $id, ?string $sourceId = null): ?string
     {
-        try {
-            $response = $this->http(10)->post("{$this->apiBase}/getChat", [
-                'chat_id' => $id,
-            ]);
+        $attempts = 0;
+        $maxAttempts = 2;
 
-            if (!$response->successful()) {
+        while ($attempts < $maxAttempts) {
+            $attempts++;
+            try {
+                $response = $this->http(10)->post("{$this->apiBase}/getChat", [
+                    'chat_id' => $id,
+                ]);
+
+                if (!$response->successful()) {
+                    return null;
+                }
+
+                $chat = $response->json('result');
+                if (!is_array($chat)) {
+                    return null;
+                }
+
+                $fullName = trim(($chat['first_name'] ?? '') . ' ' . ($chat['last_name'] ?? ''));
+
+                return $fullName !== '' ? $fullName : ($chat['username'] ?? $chat['title'] ?? null);
+            } catch (\Throwable $e) {
+                if ($attempts < $maxAttempts) {
+                    usleep(300000); // 偶發連線重置 (cURL error 35) 時等 0.3 秒自動重試一次
+                    continue;
+                }
+
+                Log::channel('telegram')->warning('Telegram getProfile failed: ' . $this->maskToken($e->getMessage()));
+
                 return null;
             }
-
-            $chat = $response->json('result');
-            if (!is_array($chat)) {
-                return null;
-            }
-
-            $fullName = trim(($chat['first_name'] ?? '') . ' ' . ($chat['last_name'] ?? ''));
-
-            return $fullName !== '' ? $fullName : ($chat['username'] ?? $chat['title'] ?? null);
-        } catch (\Throwable $e) {
-            Log::channel('telegram')->warning('Telegram getProfile failed: ' . $e->getMessage());
-
-            return null;
         }
+
+        return null;
     }
 
     /**
@@ -60,7 +73,7 @@ class TelegramMessageService implements MessageSenderInterface
 
             $this->http(5)->post("{$this->apiBase}/answerCallbackQuery", $payload);
         } catch (\Throwable $e) {
-            Log::channel('telegram')->warning('Telegram answerCallbackQuery failed: ' . $e->getMessage());
+            Log::channel('telegram')->warning('Telegram answerCallbackQuery failed: ' . $this->maskToken($e->getMessage()));
         }
     }
 
@@ -812,7 +825,21 @@ class TelegramMessageService implements MessageSenderInterface
         $sslVerify = config('services.telegram.ssl_verify');
         $verify = $sslVerify !== null ? filter_var($sslVerify, FILTER_VALIDATE_BOOLEAN) : !app()->environment('local');
 
-        return Http::withOptions(['verify' => $verify])->timeout($timeout);
+        return Http::withOptions([
+            'verify' => $verify,
+            'curl' => [
+                CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+            ],
+        ])->timeout($timeout);
+    }
+
+    private function maskToken(string $message): string
+    {
+        if ($this->token === '') {
+            return $message;
+        }
+
+        return str_replace($this->token, '***', $message);
     }
 
     private function postApi(string $method, array $payload): bool
@@ -862,7 +889,7 @@ class TelegramMessageService implements MessageSenderInterface
                     continue;
                 }
 
-                Log::channel('telegram')->error("Telegram {$method} exception: " . $e->getMessage());
+                Log::channel('telegram')->error("Telegram {$method} exception: " . $this->maskToken($e->getMessage()));
 
                 // editMessageText 因網路異常失敗時，不退回重發新卡片以免洗版
                 return $method === 'editMessageText';
