@@ -5,6 +5,7 @@
 主要把原本乾扁單調的純文字訊息，全面改成精美又好點擊的卡片式介面 (LINE Flex Message)。專案內建了文字回合制 RPG 打王小遊戲、英雄圖片庫，還串接了 **Google Gemini AI**，讓機器人會在群組聊天時自己抓話題突然插話吐槽。
 
 - **LINE 機器人 ID**：`@rsj9080r`
+- **Telegram 機器人 ID**：`@AvengerRPGBot`
 - **使用技術**：PHP 8.4、Laravel 13、MySQL 8.0、Redis、LINE Messaging API、Telegram Bot API、Google Gemini (`laravel/ai`)、OpenAPI (Scramble)
 
 ---
