@@ -4,7 +4,9 @@ namespace App\Ai\Agents;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Contracts\HasProviderOptions;
 use Laravel\Ai\Contracts\HasStructuredOutput;
+use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Promptable;
 use Laravel\Ai\Responses\StructuredAgentResponse;
 
@@ -14,7 +16,7 @@ use Laravel\Ai\Responses\StructuredAgentResponse;
  * 採用 Laravel 13 官方 AI SDK (laravel/ai) 架構
  * 封裝角色人設 (instructions)、結構化輸出規格 (schema) 與自動多模型調用。
  */
-class GroupChatAgent implements Agent, HasStructuredOutput
+class GroupChatAgent implements Agent, HasProviderOptions, HasStructuredOutput
 {
     use Promptable;
 
@@ -47,6 +49,30 @@ class GroupChatAgent implements Agent, HasStructuredOutput
     {
         $this->customPrompt = $customPrompt;
         return $this;
+    }
+
+    /**
+     * 取得使用的模型名稱
+     */
+    public function model(): string
+    {
+        return (string) config('services.gemini.model', 'gemini-4-hydrogen');
+    }
+
+    /**
+     * 取得指定 Provider 的額外選項（設定 Gemini thinking_level）
+     *
+     * @return array<string, mixed>
+     */
+    public function providerOptions(Lab|string $provider): array
+    {
+        if ($provider !== Lab::Gemini && $provider !== 'gemini') {
+            return [];
+        }
+
+        $thinkingLevel = config('services.gemini.thinking_level', 'low');
+
+        return filled($thinkingLevel) ? ['thinking_level' => $thinkingLevel] : [];
     }
 
     /**
