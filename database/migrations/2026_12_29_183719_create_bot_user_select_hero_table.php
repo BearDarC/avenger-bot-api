@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('bot_user_select_hero', function (Blueprint $table) {
             $table->integer('id', true);
-            $table->integer('user_id')->unique('user_id');
+            $table->integer('user_id')->unique();
             $table->integer('hero_id');
             $table->integer('image_id')->nullable();
         });
