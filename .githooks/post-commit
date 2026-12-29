@@ -1,6 +1,21 @@
 #!/bin/sh
-if [ "$AVENGERS_HOOK_RUNNING" = "1" ]; then
+# 自動於 commit 後依 commit 標題遞增版號，歸檔 [Unreleased] 至 CHANGELOG.md，並併入同一次 commit
+
+if [ "$PERSONAL_CHANGELOG_HOOK_RUNNING" = "1" ]; then
   exit 0
 fi
-export AVENGERS_HOOK_RUNNING=1
-php "$(dirname "$0")/update-version.php"
+export PERSONAL_CHANGELOG_HOOK_RUNNING=1
+
+HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+if command -v python3 >/dev/null 2>&1; then
+  PYTHON_BIN="python3"
+elif command -v python >/dev/null 2>&1; then
+  PYTHON_BIN="python"
+else
+  echo "[git-hook] 找不到 Python，略過自動更新 CHANGELOG.md。" >&2
+  exit 0
+fi
+
+"$PYTHON_BIN" -B "$HOOK_DIR/update_changelog.py"
+exit $?

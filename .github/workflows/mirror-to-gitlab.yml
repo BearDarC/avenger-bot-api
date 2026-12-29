@@ -1,0 +1,60 @@
+name: 同步到 GitLab
+
+# 任何來源（本機、Claude、Antigravity、GitHub 網頁合併）更新 main 或標籤後，自動推送到 GitLab。
+# 只做一般推送，不強制覆寫；GitLab 若有 GitHub 沒有的 commit，流程會失敗並保留兩邊內容。
+# 需要在 GitHub 專案的 Secrets 設定 GITLAB_TOKEN（GitLab 權杖，範圍 write_repository）。
+
+on:
+  push:
+    branches: [main]
+    tags: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-to-gitlab
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: github.repository == 'BearDarC/avenger-bot-api'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 推送 main 與標籤到 GitLab
+        shell: bash
+        env:
+          GITHUB_URL: https://github.com/BearDarC/avenger-bot-api.git
+          GITLAB_URL: https://gitlab.com/BearDarCharlie/avenger-bot-api.git
+          GITHUB_PULL_TOKEN: ${{ github.token }}
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          set -euo pipefail
+
+          if [ -z "${GITLAB_TOKEN:-}" ]; then
+            echo "::error::尚未設定 GITLAB_TOKEN，請到 Settings > Secrets and variables > Actions 新增。"
+            exit 1
+          fi
+
+          git init -q --bare mirror.git
+          cd mirror.git
+          # 權杖只在 Git 詢問時由環境變數提供，不寫進網址或設定檔
+          git config credential.https://github.com.helper '!f() { echo username=x-access-token; echo "password=$GITHUB_PULL_TOKEN"; }; f'
+          git config credential.https://gitlab.com.helper '!f() { echo username=oauth2; echo "password=$GITLAB_TOKEN"; }; f'
+
+          # 本機可能同時也在推 GitLab，撞在一起時重新抓取最新內容再試
+          for attempt in 1 2 3; do
+            if git fetch -q "$GITHUB_URL" '+refs/heads/main:refs/heads/main' '+refs/tags/*:refs/tags/*' &&
+               git push "$GITLAB_URL" refs/heads/main 'refs/tags/*:refs/tags/*'; then
+              echo "GitLab 已同步到 $(git rev-parse --short refs/heads/main)"
+              exit 0
+            fi
+            echo "第 ${attempt} 次同步失敗"
+            if [ "$attempt" -lt 3 ]; then sleep "${RETRY_DELAY:-10}"; fi
+          done
+
+          echo "::error::同步 GitLab 失敗：請檢查權杖是否過期，或 GitLab 是否有 GitHub 沒有的 commit。"
+          exit 1
