@@ -8,14 +8,12 @@ return new class extends Migration
 {
     /**
      * Run the migrations.
-     *
-     * @return void
      */
-    public function up()
+    public function up(): void
     {
         Schema::create('bot_user_select_hero', function (Blueprint $table) {
             $table->integer('id', true);
-            $table->integer('user_id')->unique();
+            $table->integer('user_id')->unique('user_id');
             $table->integer('hero_id');
             $table->integer('image_id')->nullable();
         });
@@ -23,10 +21,8 @@ return new class extends Migration
 
     /**
      * Reverse the migrations.
-     *
-     * @return void
      */
-    public function down()
+    public function down(): void
     {
         Schema::dropIfExists('bot_user_select_hero');
     }

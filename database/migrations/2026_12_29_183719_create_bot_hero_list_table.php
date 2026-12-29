@@ -8,24 +8,20 @@ return new class extends Migration
 {
     /**
      * Run the migrations.
-     *
-     * @return void
      */
-    public function up()
+    public function up(): void
     {
-        Schema::create('typo_check_user', function (Blueprint $table) {
+        Schema::create('bot_hero_list', function (Blueprint $table) {
             $table->integer('id', true);
-            $table->string('user_id', 50)->default('0');
+            $table->string('name', 10);
         });
     }
 
     /**
      * Reverse the migrations.
-     *
-     * @return void
      */
-    public function down()
+    public function down(): void
     {
-        Schema::dropIfExists('typo_check_user');
+        Schema::dropIfExists('bot_hero_list');
     }
 };
