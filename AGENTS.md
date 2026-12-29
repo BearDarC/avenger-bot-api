@@ -1,5 +1,14 @@
 # AGENTS.md — avenger-bot-api
 
+LINE／Telegram 群組聊天機器人的後端，提供回合制打王小遊戲、英雄圖庫和 AI 插話吐槽，也提供管理後台所需的 API。
+
+- **技術**：Laravel 13、PHP 8.4、MySQL、Redis、Google Gemini
+- **注意**：`public/backend-vue/` 是管理後台的建置產物，不要手動修改。
+
+## 搭配的 repo
+
+- `avenger-bot-admin`：管理後台網頁，建置後放到本專案
+
 ## Commit 規範
 
 - **同步更新 Changelog**：每次 commit 都要依本次變更內容，用台灣繁體中文寫摘要，分類至 `Added`／`Changed`／`Removed`，並視變更幅度更新版本號（遵循 Keep a Changelog 格式），寫入根目錄 `CHANGELOG.md`，納入同一次 commit。
