@@ -1,13 +1,16 @@
 name: 同步到 GitLab
 
 # 任何來源（本機、Claude、Antigravity、GitHub 網頁合併）更新 main 或標籤後，自動推送到 GitLab。
+# 發布或編輯 GitHub Release 時，會一併把標題、說明與所有附件（如 APK）同步建立到 GitLab Release。
 # 只做一般推送，不強制覆寫；GitLab 若有 GitHub 沒有的 commit，流程會失敗並保留兩邊內容。
-# 需要在 GitHub 專案的 Secrets 設定 GITLAB_TOKEN（GitLab 權杖，範圍 write_repository）。
+# 需要在 GitHub 專案的 Secrets 設定 GITLAB_TOKEN（GitLab 權杖，範圍需包含 write_repository 與 api）。
 
 on:
   push:
     branches: [main]
     tags: ['**']
+  release:
+    types: [published, edited]
   workflow_dispatch:
 
 permissions:
@@ -58,3 +61,105 @@ jobs:
 
           echo "::error::同步 GitLab 失敗：請檢查權杖是否過期，或 GitLab 是否有 GitHub 沒有的 commit。"
           exit 1
+
+      - name: 同步 GitHub Release 與附件到 GitLab
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          GITLAB_PROJECT_PATH: BearDarCharlie/avenger-bot-api
+          RELEASE_ID: ${{ github.event.release.id }}
+        run: |
+          set -euo pipefail
+
+          PROJECT_ENC=$(jq -rn --arg v "$GITLAB_PROJECT_PATH" '$v | @uri')
+          API_BASE="https://gitlab.com/api/v4/projects/${PROJECT_ENC}"
+
+          # 取得完整的 GitHub Release 資訊（含附件清單）
+          RELEASE_JSON=$(curl -fsSL \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}")
+
+          TAG_NAME=$(echo "$RELEASE_JSON" | jq -r '.tag_name')
+          RELEASE_NAME=$(echo "$RELEASE_JSON" | jq -r '.name // .tag_name')
+          RELEASE_BODY=$(echo "$RELEASE_JSON" | jq -r '.body // ""')
+          TAG_ENC=$(jq -rn --arg v "$TAG_NAME" '$v | @uri')
+
+          # 上傳所有 Release 附件到 GitLab Generic Package Registry
+          LINKS_JSON='[]'
+          mkdir -p release-assets
+          while IFS=$'\t' read -r ASSET_ID ASSET_NAME; do
+            [ -z "$ASSET_ID" ] && continue
+            echo "下載附件: ${ASSET_NAME}"
+            curl -fsSL \
+              -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+              -H "Accept: application/octet-stream" \
+              -o "release-assets/${ASSET_NAME}" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/assets/${ASSET_ID}"
+
+            ASSET_ENC=$(jq -rn --arg v "$ASSET_NAME" '$v | @uri')
+            PKG_VER=$(echo "$TAG_NAME" | sed 's/[^a-zA-Z0-9._+-]/_/g')
+            UPLOAD_URL="${API_BASE}/packages/generic/release-assets/${PKG_VER}/${ASSET_ENC}"
+
+            echo "上傳附件到 GitLab: ${ASSET_NAME}"
+            curl -fsSL -X PUT \
+              -H "PRIVATE-TOKEN: ${GITLAB_TOKEN}" \
+              --upload-file "release-assets/${ASSET_NAME}" \
+              "$UPLOAD_URL" >/dev/null
+
+            LINKS_JSON=$(echo "$LINKS_JSON" | jq \
+              --arg name "$ASSET_NAME" \
+              --arg url "$UPLOAD_URL" \
+              '. + [{name: $name, url: $url, link_type: "package"}]')
+          done < <(echo "$RELEASE_JSON" | jq -r '.assets[]? | "\(.id)\t\(.name)"')
+
+          # 檢查 GitLab Release 是否已存在
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "PRIVATE-TOKEN: ${GITLAB_TOKEN}" \
+            "${API_BASE}/releases/${TAG_ENC}")
+
+          if [ "$HTTP_CODE" = "200" ]; then
+            echo "更新既有 GitLab Release: ${TAG_NAME}"
+            PAYLOAD=$(jq -n \
+              --arg name "$RELEASE_NAME" \
+              --arg desc "$RELEASE_BODY" \
+              '{name: $name, description: $desc}')
+            curl -fsSL -X PUT \
+              -H "PRIVATE-TOKEN: ${GITLAB_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -d "$PAYLOAD" \
+              "${API_BASE}/releases/${TAG_ENC}" >/dev/null
+
+            # 補上尚未存在的附件連結
+            EXISTING_LINKS=$(curl -fsSL \
+              -H "PRIVATE-TOKEN: ${GITLAB_TOKEN}" \
+              "${API_BASE}/releases/${TAG_ENC}/assets/links")
+            while IFS= read -r LINK_ITEM; do
+              [ -z "$LINK_ITEM" ] && continue
+              LINK_NAME=$(echo "$LINK_ITEM" | jq -r '.name')
+              if ! echo "$EXISTING_LINKS" | jq -e --arg n "$LINK_NAME" '.[] | select(.name == $n)' >/dev/null; then
+                curl -fsSL -X POST \
+                  -H "PRIVATE-TOKEN: ${GITLAB_TOKEN}" \
+                  -H "Content-Type: application/json" \
+                  -d "$LINK_ITEM" \
+                  "${API_BASE}/releases/${TAG_ENC}/assets/links" >/dev/null
+              fi
+            done < <(echo "$LINKS_JSON" | jq -c '.[]')
+          else
+            echo "建立新 GitLab Release: ${TAG_NAME}"
+            PAYLOAD=$(jq -n \
+              --arg tag "$TAG_NAME" \
+              --arg name "$RELEASE_NAME" \
+              --arg desc "$RELEASE_BODY" \
+              --argjson links "$LINKS_JSON" \
+              '{tag_name: $tag, name: $name, description: $desc, assets: {links: $links}}')
+            curl -fsSL -X POST \
+              -H "PRIVATE-TOKEN: ${GITLAB_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -d "$PAYLOAD" \
+              "${API_BASE}/releases" >/dev/null
+          fi
+
+          echo "GitLab Release ${TAG_NAME} 同步完成"

@@ -6,6 +6,11 @@
 
 ## [Unreleased]
 
+## [v2.3.6] - 2027-01-02
+### 調整 (Changed)
+- `mirror-to-gitlab.yml` 新增監聽 `release` 事件，發布或編輯 GitHub Release 時自動將標題、說明與所有附件同步至 GitLab Release
+- [調整] GitLab 同步流程支援自動同步 Release 與附件（共異動 1 個檔案）
+
 ## [v2.3.5] - 2026-12-29
 ### 調整 (Changed)
 - [調整] 移動規範至 AGENTS.md（共異動 3 個檔案）
